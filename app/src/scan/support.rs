@@ -93,6 +93,13 @@ pub fn has_full_disk_access() -> bool {
     std::fs::read_dir(disk::home_path("Library/Safari")).is_ok()
 }
 
+#[cfg(test)]
+pub fn scratch_dir(label: &str) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("sysdata-{label}-{}-{n}", std::process::id()))
+}
+
 pub fn protected_locations() -> Vec<PathBuf> {
     [
         "Library/Containers",

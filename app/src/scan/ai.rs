@@ -313,8 +313,7 @@ mod tests {
 
     impl Library {
         fn new(models: &[(&str, &[(&str, i64)])]) -> Self {
-            let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).expect("clock after epoch").as_nanos();
-            let root = std::env::temp_dir().join(format!("sysdata-ollama-{}-{nanos}", std::process::id()));
+            let root = support::scratch_dir("ollama");
             std::fs::create_dir_all(&root).expect("create library root");
             for (path, layers) in models {
                 let file = root.join("manifests").join(path);

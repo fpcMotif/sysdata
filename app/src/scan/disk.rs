@@ -156,6 +156,7 @@ pub fn measure_sync(path: &Path, cutoff: Option<SystemTime>, progress: Option<&W
     if !meta.is_dir() {
         return file_measurement(&meta, cutoff, &mut links);
     }
+    let root_device = meta.dev();
     let mut total = Measurement::default();
     let mut pending = vec![path.to_path_buf()];
     while let Some(dir) = pending.pop() {
@@ -166,7 +167,9 @@ pub fn measure_sync(path: &Path, cutoff: Option<SystemTime>, progress: Option<&W
             }
             let Ok(meta) = entry.metadata() else { continue };
             if meta.is_dir() {
-                pending.push(entry.path());
+                if meta.dev() == root_device {
+                    pending.push(entry.path());
+                }
             } else {
                 total.add(file_measurement(&meta, cutoff, &mut links));
             }

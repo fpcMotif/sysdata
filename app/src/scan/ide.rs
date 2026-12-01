@@ -229,8 +229,7 @@ mod tests {
 
     impl TemporaryRoot {
         fn new(label: &str) -> Self {
-            let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).expect("clock after epoch").as_nanos();
-            TemporaryRoot(std::env::temp_dir().join(format!("sysdata-{label}-{}-{nanos}", std::process::id())))
+            TemporaryRoot(support::scratch_dir(label))
         }
 
         fn folder(&self, relative: &str, megabytes: usize) -> PathBuf {
