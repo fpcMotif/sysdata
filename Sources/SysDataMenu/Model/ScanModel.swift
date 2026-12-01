@@ -30,20 +30,7 @@ final class ScanModel {
     private(set) var lastScan: Date?
     /// Items the user chose not to see again. Persisted; ids are path-based.
     private(set) var hiddenIDs: Set<String>
-    /// Answers about a row that need the disk: whether its folder can be
-    /// expanded, and whether it can be shrunk. They used to be worked out
-    /// while the view was built, once per row and per redraw, so a scroll
-    /// that laid rows out again was also making filesystem calls. The disk
-    /// changes between scans far less often than the list redraws.
-    @ObservationIgnored private var rowFacts: [String: RowFacts] = [:]
-    var selectedIDs: Set<String> = [] {
-        // A plan ends the moment the selection stops being it. Checking only
-        // at read time kept an empty plan ("nothing here can be freed") alive
-        // whenever nothing was ticked, so its Clear button did nothing.
-        didSet {
-            if let plan = spacePlan, selectedIDs != Set(plan.items.map(\.id)) { spacePlan = nil }
-        }
-    }
+    var selectedIDs: Set<String> = []
     /// Narrows the list to matching items. The selection survives it: ticking
     /// "Select safe" and then typing a filter to untick two of them is the
     /// obvious way to use the two together, and dropping the selection on the
@@ -73,11 +60,6 @@ final class ScanModel {
     /// What previous scans and deletions recorded. Read once per scan rather
     /// than per row, because the list redraws far more often than it changes.
     private(set) var history = ScanHistory.load()
-    /// Bumped whenever `history` is replaced, so the answers derived from it
-    /// can be kept instead of walking the log again for every redraw.
-    @ObservationIgnored private var historyRevision = 0
-    @ObservationIgnored private var growthCache: (revision: Int, value: [StorageCategory: Int64])?
-    @ObservationIgnored private var weeklyChangeCache: (revision: Int, value: Int64?)?
     /// Whether scans and deletions are written down at all. On by default:
     /// the app already knows everything the log holds, and without it the
     /// list cannot say anything about change. Turning it off deletes the file.
@@ -86,7 +68,7 @@ final class ScanModel {
             UserDefaults.standard.set(keepsHistory, forKey: Self.historyKey)
             if !keepsHistory {
                 ScanHistory.forget()
-                setHistory(ScanHistory.Log())
+                history = ScanHistory.Log()
             }
         }
     }
@@ -112,24 +94,6 @@ final class ScanModel {
     var movesSafeToTrash: Bool = UserDefaults.standard.bool(forKey: ScanModel.safeToTrashKey) {
         didSet { UserDefaults.standard.set(movesSafeToTrash, forKey: Self.safeToTrashKey) }
     }
-    /// Ask for Touch ID, an Apple Watch or the Mac's password before a delete
-    /// confirmed in the window runs. Off by default.
-    var requiresAuthenticationToDelete: Bool = UserDefaults.standard.bool(forKey: ScanModel.authenticationKey) {
-        didSet { UserDefaults.standard.set(requiresAuthenticationToDelete, forKey: Self.authenticationKey) }
-    }
-    /// The category a growth notification was about, set when it is opened.
-    /// The history view reads it to say which items made that category grow.
-    var growthFocus: StorageCategory?
-    /// Whether items marked Review are deleted outright instead of going to
-    /// the Trash first. Chosen in the confirmation, where it is shown next to
-    /// what it does, and remembered. Off by default: the Trash is the undo.
-    var deletesReviewItemsImmediately: Bool = UserDefaults.standard.bool(forKey: ScanModel.reviewImmediatelyKey) {
-        didSet { UserDefaults.standard.set(deletesReviewItemsImmediately, forKey: Self.reviewImmediatelyKey) }
-    }
-    /// Also look for projects on plugged-in drives. Off by default.
-    var scansExternalDrives: Bool = UserDefaults.standard.bool(forKey: ExternalVolumes.preferenceKey) {
-        didSet { UserDefaults.standard.set(scansExternalDrives, forKey: ExternalVolumes.preferenceKey) }
-    }
     var errorMessage: String?
     /// Set when a delete gave back less than it removed and local snapshots
     /// are why. The notice explains it; this puts the way out next to it
@@ -144,26 +108,19 @@ final class ScanModel {
     @ObservationIgnored private var deletedDuringScan: Set<String> = []
     /// Non-error feedback, such as "moved to the Trash".
     var notice: String?
-    /// When each item was last shrunk, so the button does not come back
-    /// until the folder has been written to since.
-    private var shrunkDates: [String: Date] =
-        (UserDefaults.standard.dictionary(forKey: ScanModel.shrunkKey) as? [String: Date]) ?? [:]
 
     /// False for the headless modes and the Shortcuts actions, which run a
     /// model of their own and must not overwrite what the widget shows.
     @ObservationIgnored private let scansAutomatically: Bool
 
     private static let hiddenKey = "hiddenItemIDs"
-    private static let shrunkKey = "shrunkItemDates"
     private static let sortKey = "sortOrder"
-    private static let historyKey = ScanHistory.enabledKey
+    private static let historyKey = "keepsHistory"
     private static let menuBarKey = "menuBarContent"
     /// Read by the app scene too, which needs `@AppStorage` to notice the
     /// change: an app scene does not track this model the way a view does.
     static let menuBarIconKey = "showsMenuBarIcon"
     private static let safeToTrashKey = "movesSafeToTrash"
-    private static let authenticationKey = "requiresAuthenticationToDelete"
-    private static let reviewImmediatelyKey = "deletesReviewItemsImmediately"
     private static let rescanInterval: Duration = .seconds(24 * 60 * 60)
 
     /// `scansAutomatically` is off for the headless modes, which drive the
@@ -174,8 +131,6 @@ final class ScanModel {
         self.items = items
         hiddenIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         if scansAutomatically {
-            // Before the first scan measures them as part of their folders.
-            Task.detached(priority: .utility) { FolderCompression.removeLeftovers() }
             Task { await runBackgroundScans() }
         }
     }
@@ -217,11 +172,7 @@ final class ScanModel {
     }
 
     var visibleItems: [StorageItem] {
-        items.filter { !isHidden($0) }
-    }
-
-    private func isHidden(_ item: StorageItem) -> Bool {
-        hiddenIDs.contains(item.id) || item.hiddenWith.map(hiddenIDs.contains) == true
+        items.filter { !hiddenIDs.contains($0.id) }
     }
 
     var hiddenCount: Int {
@@ -244,19 +195,14 @@ final class ScanModel {
 
     func hide(_ item: StorageItem) {
         hiddenIDs.insert(item.id)
-        // Rows hidden along with it (a model store's models) leave the
-        // selection too, or they come back ticked and join the next batch.
-        let nowHidden = Set(items.filter(isHidden).map(\.id))
-        selectedIDs.subtract(nowHidden)
-        if let anchor = selectionAnchorID, nowHidden.contains(anchor) { selectionAnchorID = nil }
+        selectedIDs.remove(item.id)
+        if selectionAnchorID == item.id { selectionAnchorID = nil }
         UserDefaults.standard.set(Array(hiddenIDs).sorted(), forKey: Self.hiddenKey)
-        publishToWidget()
     }
 
     func unhideAll() {
         hiddenIDs = []
         UserDefaults.standard.removeObject(forKey: Self.hiddenKey)
-        publishToWidget()
     }
 
     /// Registers or removes the app as a login item. macOS quits the app when
@@ -404,18 +350,6 @@ final class ScanModel {
     /// Build folders of projects nobody has changed in two months. Dated by
     /// the project's own files, so a codebase edited daily whose
     /// node_modules is old does not qualify.
-    /// The listed items that belong to a project, grouped by project, for
-    /// the Projects view. The filter narrows it by project name.
-    var projectFootprints: [ProjectFootprint] {
-        let all = ProjectFootprint.group(
-            visibleItems,
-            changes: ScanHistory.itemChanges(overPastDays: 7, in: history)
-        )
-        let query = filterText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(query) }
-    }
-
     var idleProjectItems: [StorageItem] {
         listedItems.filter { $0.category == .projects && ($0.idleDays ?? 0) >= Self.idleProjectDays }
     }
@@ -464,11 +398,7 @@ final class ScanModel {
     }
 
     var areAllListedCategoriesCollapsed: Bool {
-        // Asked on every redraw, from the header. Grouping and sorting every
-        // category to answer a question about the items alone was work the
-        // header did not need.
-        let listed = listedItems
-        return !listed.isEmpty && listed.allSatisfy { collapsedCategories.contains($0.category) }
+        !categories.isEmpty && categories.allSatisfy { collapsedCategories.contains($0.category) }
     }
 
     /// Selected rows that are not on screen, whether a filter or a folded
@@ -481,30 +411,7 @@ final class ScanModel {
     }
 
     func clearSelection() {
-        spacePlan = nil
         selectedIDs = []
-        selectionAnchorID = nil
-    }
-
-    /// The last plan "Free up…" built.
-    private var spacePlan: SpacePlan?
-
-    /// The plan, for as long as the selection is still exactly it. Ticking a
-    /// row, unticking one, or deleting the batch ends it without anything
-    /// having to remember to.
-    var activeSpacePlan: SpacePlan? {
-        guard let plan = spacePlan, selectedIDs == Set(plan.items.map(\.id)) else { return nil }
-        return plan
-    }
-
-    /// Selects the least worrying items that add up to `target`, unfolding
-    /// the groups they are in so the choice can be read. Deleting them still
-    /// goes through the usual confirmation, with every command shown.
-    func planSpace(freeing target: Int64) {
-        let plan = SpacePlan.build(freeing: target, from: visibleItems.filter { !busyItemIDs.contains($0.id) })
-        spacePlan = plan
-        selectedIDs = Set(plan.items.map(\.id))
-        collapsedCategories.subtract(plan.items.map(\.category))
         selectionAnchorID = nil
     }
 
@@ -529,30 +436,15 @@ final class ScanModel {
     /// The same test the growth notification uses, so the list and the
     /// notification never disagree about what is unusual.
     var unusualGrowth: [StorageCategory: Int64] {
-        if let growthCache, growthCache.revision == historyRevision { return growthCache.value }
-        let value = Dictionary(uniqueKeysWithValues: ScanHistory.unusualCategoryGrowth(in: history).map {
+        Dictionary(uniqueKeysWithValues: ScanHistory.unusualCategoryGrowth(in: history).map {
             ($0.category, $0.growthBytes)
         })
-        growthCache = (historyRevision, value)
-        return value
     }
 
     /// How much System Data changed since a scan about a week old, or nil when
     /// the history does not reach back that far.
     var weeklyChange: Int64? {
-        if let weeklyChangeCache, weeklyChangeCache.revision == historyRevision {
-            return weeklyChangeCache.value
-        }
-        let value = ScanHistory.totalChange(overPastDays: 7, in: history)?.delta
-        weeklyChangeCache = (historyRevision, value)
-        return value
-    }
-
-    /// Replaces the log and drops the answers derived from the old one in the
-    /// same step, so a view can never read the new log with the old growth.
-    private func setHistory(_ log: ScanHistory.Log) {
-        history = log
-        historyRevision += 1
+        ScanHistory.totalChange(overPastDays: 7, in: history)?.delta
     }
 
     private func sorted(_ items: [StorageItem]) -> [StorageItem] {
@@ -583,8 +475,6 @@ final class ScanModel {
         guard !isScanning else { return }
         let keepsList = quietly && hasScanned
         isScanning = true
-        // The previous scan's sizes and folders are about to be replaced.
-        forgetRowFacts()
         if !keepsList {
             errorMessage = nil
             selectedIDs = []
@@ -614,33 +504,16 @@ final class ScanModel {
         // empty until every probe has finished cannot be told apart from one
         // that has hung.
         var results: [StorageItem] = []
-        // Results still arrive as they are measured, but the list is rebuilt
-        // at most four times a second. One rebuild per probe, twenty-three of
-        // them close together, was enough to make scrolling during the first
-        // scan stutter even on an idle machine.
-        var lastListPublish = Date.distantPast
         await withTaskGroup(of: [StorageItem].self) { group in
             for probe in probes {
                 group.addTask { await probe.probe() }
             }
             for await batch in group {
                 results += batch
-                if !keepsList {
-                    let now = Date()
-                    if now.timeIntervalSince(lastListPublish) >= 0.25 {
-                        items = results.filter { !deletedDuringScan.contains($0.id) }
-                        forgetRowFacts()
-                        lastListPublish = now
-                    }
-                }
+                if !keepsList { items = results.filter { !deletedDuringScan.contains($0.id) } }
                 probesFinished += 1
                 phase = L("Measuring… %lld of %lld places", probesFinished, probesTotal)
             }
-        }
-        // Whatever arrived after the last publish, before the catch-all runs.
-        if !keepsList {
-            items = results.filter { !deletedDuringScan.contains($0.id) }
-            forgetRowFacts()
         }
 
         freeBytes = DiskSize.freeSpace()
@@ -650,12 +523,10 @@ final class ScanModel {
         // The catch-all pass needs to know what is already explained, so it
         // runs after everything else and streams in as a second update.
         phase = L("Looking for anything else over 500 MB…")
-        results = ProbeRegistry.withoutOverlaps(results)
         let claimed = results.flatMap(\.claimedURLs)
         let found = (results + (await LargeFolderProbe(claimed: claimed).probe()))
             .filter { !deletedDuringScan.contains($0.id) }
         items = found
-        forgetRowFacts()
         if keepsList {
             // Only what still exists stays selected.
             selectedIDs.formIntersection(found.map(\.id))
@@ -671,8 +542,7 @@ final class ScanModel {
             await Task.detached(priority: .utility) {
                 ScanHistory.record(measured, freeBytes: free)
             }.value
-            // Switched off while the record was being written: keep it empty.
-            if keepsHistory { setHistory(ScanHistory.load()) }
+            history = ScanHistory.load()
         }
         await LowSpaceAlert.check(freeBytes: freeBytes, reclaimable: safeBytes)
         publishToWidget()
@@ -742,20 +612,12 @@ final class ScanModel {
         }
         errorMessage = nil
         notice = nil
-        noticeOffersEmptyingTheTrash = false
         failures = []
         // What the disk says before any of it runs, to compare with what the
         // batch removed. They are not the same number as often as one would
         // hope, and the difference is the thing worth saying out loud.
         let freeBeforeBatch = DiskSize.freeSpace()
-        // An item whose folders are already gone (its tool cleared them since
-        // the scan) frees nothing, and counting it made the shortfall notice
-        // blame local snapshots for space that was never there.
-        let askedToFree = runnable.reduce(Int64(0)) { total, item in
-            let paths = item.action.paths
-            let vanished = !paths.isEmpty && paths.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
-            return total + (vanished ? 0 : (item.sizeBytes ?? 0))
-        }
+        let askedToFree = runnable.reduce(0) { $0 + ($1.sizeBytes ?? 0) }
         anythingWentToTheTrash = false
         offersSnapshotCleanup = false
         // Every failure in the batch, one per line, once it is over.
@@ -789,13 +651,7 @@ final class ScanModel {
             }
         }
 
-        // The password scripts have run by now when there were several, and
-        // what they removed is off the list. Counting from zero said "Nothing
-        // was deleted" when the person stopped at the next prompt.
-        let stillListed = Set(items.map(\.id))
-        var deleted = unattended || privileged.count < 2
-            ? 0
-            : privileged.filter { !stillListed.contains($0.item.id) }.count
+        var deleted = 0
         for (index, item) in direct.enumerated() {
             guard await perform(item.action, for: [item], allowsAdministrator: !unattended) else {
                 stopped(after: deleted, remaining: Array(direct[index...]))
@@ -835,12 +691,6 @@ final class ScanModel {
     /// The local snapshots row, when the last scan found any.
     var snapshotItem: StorageItem? { items.first { $0.id == "snapshots" } }
 
-    /// Set with the "moved to the Trash" notice, so the notice can offer the
-    /// one thing that finishes the job instead of only describing it.
-    private(set) var noticeOffersEmptyingTheTrash = false
-    /// The Trash row, when the scan found something in it.
-    var trashItem: StorageItem? { items.first { $0.category == .trash } }
-
     /// The wording, kept apart from the disk and the clock so it can be read
     /// back in a test.
     nonisolated static func shortfallNotice(askedToFree: Int64, gained: Int64, hasLocalSnapshots: Bool) -> String? {
@@ -870,182 +720,6 @@ final class ScanModel {
             : L("Cancelled. %d already deleted, the rest left alone.", deleted)
     }
 
-    // MARK: Shrink
-
-    static let shrinkMinimumBytes: Int64 = 50 * 1_048_576
-
-    /// How long a row's folder must have gone unwritten before Shrink is
-    /// offered, or nil when it never is.
-    ///
-    /// Compression lasts until a file is rewritten. An SDK, an archive or an
-    /// old IDE version is installed once and only read, so its age does not
-    /// matter. A dependency tree changes only on install. Build output is
-    /// rewritten by every build, so only an abandoned project's is worth it.
-    /// Emulator disks are written in place, caches by every run of their
-    /// tool, and model weights and unrecognised folders are either dense
-    /// already or unknown: none of them is offered.
-    nonisolated static func shrinkIdleDays(for item: StorageItem) -> Int? {
-        let id = item.id
-        switch item.category {
-        case .android:
-            return id.hasPrefix("android-avd-") || id.hasPrefix("android-studio-cache-") ? nil : 0
-        case .xcode:
-            if id.hasPrefix("xcode-deriveddata-") || id == "xcode-DerivedData" { return 30 }
-            return id == "xcode-Archives" || id.hasSuffix("DeviceSupport") || id.hasPrefix("xcode-app-") ? 0 : nil
-        case .tools:
-            return id.hasPrefix("jetbrains-old-") || shrinkableToolInstalls.contains(id) ? 0 : nil
-        case .projects:
-            return ["node_modules", "Pods"].contains(item.revealURL?.lastPathComponent ?? "") ? 7 : 30
-        default:
-            return nil
-        }
-    }
-
-    /// Toolchains a version manager installs once and only reads.
-    private nonisolated static let shrinkableToolInstalls: Set<String> = [
-        "tool-.nvm/versions", "tool-.rustup/toolchains", "tool-.pyenv/versions", "tool-.rbenv/versions",
-        "tool-.sdkman/candidates", "tool-.gradle/wrapper/dists",
-    ]
-
-    /// The folders a Shrink would compress: the item's own, when this user
-    /// can replace them.
-    nonisolated static func shrinkTargets(of item: StorageItem) -> [URL] {
-        switch item.action {
-        case .removePaths(let urls), .emptyDirectories(let urls):
-            urls.filter { $0.isDirectory && FileManager.default.isDeletableFile(atPath: $0.path) }
-        default:
-            []
-        }
-    }
-
-    /// What the row needs to know about the item on disk, asked once per scan
-    /// rather than once per redraw.
-    private struct RowFacts {
-        let canExpand: Bool
-        let canShrink: Bool
-    }
-
-    func canShrink(_ item: StorageItem) -> Bool {
-        facts(for: item).canShrink
-    }
-
-    /// Whether tapping the row's title opens its breakdown. A folder that is
-    /// not there opens nothing, so the chevron is not offered for it.
-    func canExpand(_ item: StorageItem) -> Bool {
-        facts(for: item).canExpand
-    }
-
-    private func facts(for item: StorageItem) -> RowFacts {
-        if let known = rowFacts[item.id] { return known }
-        let facts = RowFacts(
-            canExpand: item.revealURL?.isDirectory ?? false,
-            canShrink: shrinkable(item)
-        )
-        rowFacts[item.id] = facts
-        return facts
-    }
-
-    /// The disk changes between scans, and a scan replaces `items`; this is
-    /// called at those points so a newly measured size is not answered with
-    /// the old verdict.
-    private func forgetRowFacts() {
-        rowFacts.removeAll(keepingCapacity: true)
-    }
-
-    private func shrinkable(_ item: StorageItem) -> Bool {
-        guard let idleDays = Self.shrinkIdleDays(for: item),
-              (item.sizeBytes ?? 0) >= Self.shrinkMinimumBytes,
-              !item.action.isManual
-        else { return false }
-        if idleDays > 0 {
-            // A project's dependencies age from the last install, its build
-            // output from the last change to the project itself.
-            let since = item.category == .projects && idleDays < 30 ? item.builtAt : item.lastModified
-            let days = since.map { Calendar.current.dateComponents([.day], from: $0, to: .now).day ?? 0 } ?? 0
-            guard days >= idleDays else { return false }
-        }
-        // Shrunk already, and nothing written since.
-        if let shrunk = shrunkDates[item.id], (item.builtAt ?? item.lastModified ?? .distantPast) <= shrunk {
-            return false
-        }
-        return !Self.shrinkTargets(of: item).isEmpty
-    }
-
-    /// Compresses the item's folders in place. Nothing is deleted: the space
-    /// comes from storing the same files compressed.
-    func shrink(_ item: StorageItem) async {
-        let targets = Self.shrinkTargets(of: item)
-        guard !targets.isEmpty, !busyItemIDs.contains(item.id) else { return }
-        busyItemIDs.insert(item.id)
-        defer { busyItemIDs.remove(item.id) }
-        errorMessage = nil
-        notice = nil
-
-        var saved: Int64 = 0
-        var refusal: Error?
-        for folder in targets {
-            do {
-                saved += try await FolderCompression.shrink(folder).saved
-            } catch {
-                refusal = error
-            }
-        }
-
-        // Already compressed is an answer too: the button has nothing left
-        // to offer until the folder changes.
-        var alreadyCompressed = false
-        if case .alreadyCompressed = refusal as? FolderCompression.Refusal { alreadyCompressed = true }
-        if saved > 0 || alreadyCompressed {
-            shrunkDates[item.id] = .now
-            UserDefaults.standard.set(shrunkDates, forKey: Self.shrunkKey)
-            // The row no longer offers Shrink, and its size may have changed.
-            forgetRowFacts()
-        }
-        if saved > 0, let before = item.sizeBytes {
-            let after = max(before - saved, 0)
-            if let index = items.firstIndex(where: { $0.id == item.id }) {
-                items[index] = item.resized(to: after)
-            }
-            reclaimedBytes += saved
-            freeBytes = DiskSize.freeSpace()
-            purgeableBytes = DiskSize.purgeableSpace()
-            publishToWidget()
-            notice = L("%1$@ now takes %2$@ instead of %3$@. Nothing was deleted.",
-                       item.name, after.byteString, before.byteString)
-        }
-        if let refusal {
-            errorMessage = refusal.localizedDescription
-        }
-    }
-
-    /// Whether macOS's own administrator prompt will come before anything in
-    /// this batch is deleted, so that dismissing it stops all of it.
-    ///
-    /// `runBatch` runs privileged scripts first, and a dismissed password
-    /// stops the whole batch. The Touch ID check before it would then ask the
-    /// same question twice in a row, and macOS's prompt cannot take Touch ID.
-    /// A root-owned path deleted through `rm` does not count: its password is
-    /// asked in the middle of the batch, after other items are already gone.
-    nonisolated static func passwordGuardsWholeBatch(_ items: [StorageItem]) -> Bool {
-        items.contains {
-            if case .privilegedScript = $0.action { return true }
-            return false
-        }
-    }
-
-    /// Whether a batch is moved to the Trash rather than deleted.
-    ///
-    /// Never for the Trash itself: moving an item that is already in the
-    /// Trash to the Trash succeeds and leaves it where it was, so emptying it
-    /// would free nothing and then ask for the Trash to be emptied again.
-    nonisolated static func goesToTrash(
-        _ affected: [StorageItem], deletesReviewItemsImmediately: Bool, movesSafeToTrash: Bool
-    ) -> Bool {
-        guard !affected.contains(where: { $0.category == .trash }) else { return false }
-        return (!deletesReviewItemsImmediately && affected.allSatisfy { $0.safety == .review })
-            || (movesSafeToTrash && affected.allSatisfy { $0.safety == .safe })
-    }
-
     /// Returns false when the person dismissed the authorization dialog, so
     /// the caller can stop instead of carrying on down the list.
     @discardableResult
@@ -1058,19 +732,8 @@ final class ScanModel {
         // items regenerate anyway and are deleted outright — unless the person
         // has asked for the extra safety net, in which case they go to the
         // Trash too and free nothing until it is emptied.
-        let toTrash = Self.goesToTrash(
-            affected, deletesReviewItemsImmediately: deletesReviewItemsImmediately,
-            movesSafeToTrash: movesSafeToTrash
-        )
-        // Gone since the scan — a drive unplugged, a tool that cleaned up
-        // after itself. Nothing is deleted, so nothing is credited or written
-        // into the history as deleted; the row just leaves the list.
-        let paths = action.paths
-        if !paths.isEmpty, !paths.contains(where: \.exists) {
-            items.removeAll { ids.contains($0.id) }
-            if isScanning { deletedDuringScan.formUnion(ids) }
-            return true
-        }
+        let toTrash = affected.allSatisfy { $0.safety == .review }
+            || (movesSafeToTrash && affected.allSatisfy { $0.safety == .safe })
         let before = DiskSize.freeSpace()
         do {
             let movedToTrash = try await Reclaimer.perform(
@@ -1101,8 +764,10 @@ final class ScanModel {
             // Written before the size is forgotten, and before the free
             // space is re-read, so it records what was asked for even if
             // the disk disagrees about what it got.
-            ScanHistory.record(deleted: affected.map { ($0, $0.sizeBytes ?? 0) })
-            setHistory(ScanHistory.load())
+            for item in affected {
+                ScanHistory.record(deleted: item, bytes: item.sizeBytes ?? 0)
+            }
+            history = ScanHistory.load()
         }
         items.removeAll { ids.contains($0.id) }
         // A scan still running holds its own copy of what it found and would
@@ -1120,7 +785,6 @@ final class ScanModel {
         publishToWidget()
         if movedToTrash {
             anythingWentToTheTrash = true
-            noticeOffersEmptyingTheTrash = true
             notice = L("Moved to the Trash. Empty the Trash to free the space.")
         }
     }

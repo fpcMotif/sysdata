@@ -233,87 +233,11 @@ struct RuntimeProbe: StorageProbe {
 struct XcodeProbe: StorageProbe {
     private let root = URL.home("Library/Developer/Xcode")
 
-    /// One row per project in DerivedData, so each can be seen — and, in the
-    /// Projects view, archived — with the rest of what that project costs.
-    /// What belongs to no project (the module and symbol caches) stays one
-    /// row under the id the whole folder used to have, so its history goes on.
-    private func derivedData() async -> [StorageItem] {
-        let folder = root.appending(path: "DerivedData")
-        let detail = "Build products and indexes. Rebuilt on the next build."
-        var items: [StorageItem] = []
-        var shared: [URL] = []
-        for entry in folder.children(includeHidden: false) where entry.isDirectory {
-            guard let project = Self.project(ofDerivedData: entry) else {
-                shared.append(entry)
-                continue
-            }
-            let exists = project.exists
-            if let measured = await ProbeSupport.directoryItem(
-                id: "xcode-deriveddata-\(entry.lastPathComponent)", category: .xcode,
-                name: "DerivedData: \(project.lastPathComponent)",
-                detail: exists
-                    ? "\(project.abbreviatedPath). \(detail)"
-                    : "\(project.abbreviatedPath), which no longer exists. Nothing will rebuild this.",
-                url: entry, safety: .safe, action: .removePaths([entry]), minimumBytes: ProbeSupport.megabyte
-            ) {
-                // Dated by the project's own files, like its build folders: a
-                // build yesterday says less than an edit a year ago.
-                let activity = exists ? ProjectProbe.lastActivity(in: project) : nil
-                items.append(StorageItem(
-                    id: measured.id, category: measured.category, name: measured.name,
-                    detail: measured.detail, sizeBytes: measured.sizeBytes, safety: measured.safety,
-                    action: measured.action, revealURL: measured.revealURL,
-                    lastModified: activity ?? measured.lastModified, project: project,
-                    builtAt: measured.lastModified
-                ))
-            }
-        }
-        // Sized on the shared entries alone: the folder as a whole also holds
-        // every project row above, which would then be counted twice.
-        var sharedBytes: Int64 = 0
-        var sharedModified: Date?
-        for entry in shared {
-            let measured = await DiskSize.measure(at: entry)
-            sharedBytes += measured.bytes
-            if let date = measured.lastModified, date > (sharedModified ?? .distantPast) { sharedModified = date }
-        }
-        if sharedBytes > 0 {
-            items.append(StorageItem(
-                id: "xcode-DerivedData", category: .xcode, name: "DerivedData",
-                detail: "Module and symbol caches shared by every project. \(detail)",
-                sizeBytes: sharedBytes, safety: .safe, action: .removePaths(shared),
-                revealURL: folder, lastModified: sharedModified
-            ))
-        }
-        return items
-    }
-
-    /// The project a DerivedData folder was built for, from the workspace
-    /// path Xcode records in its info.plist: the folder holding the
-    /// .xcodeproj or .xcworkspace, or the package folder itself.
-    static func project(ofDerivedData folder: URL) -> URL? {
-        guard let info = NSDictionary(contentsOf: folder.appending(path: "info.plist")),
-              let path = info["WorkspacePath"] as? String, !path.isEmpty else { return nil }
-        var workspace = URL(fileURLWithPath: path).standardizedFileURL
-        // project.xcworkspace lives inside the .xcodeproj it belongs to.
-        while ["xcodeproj", "xcworkspace"].contains(workspace.pathExtension) {
-            workspace = workspace.deletingLastPathComponent()
-        }
-        return workspace.exists ? ProjectProbe.projectRoot(of: workspace) : workspace
-    }
-
-    /// A link to another Xcode is listed through the bundle it points to;
-    /// deleting the link itself would free nothing.
-    private static func isSymlink(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
-    }
-
     func probe() async -> [StorageItem] {
         var items: [StorageItem] = []
 
-        items += await derivedData()
-
         let entries: [(String, String, String, Safety)] = [
+            ("DerivedData", "DerivedData", "Build products and indexes. Rebuilt on the next build.", .safe),
             ("iOS DeviceSupport", "iOS DeviceSupport", "Symbols copied from connected iPhones and iPads. Copied again on the next connection.", .safe),
             ("watchOS DeviceSupport", "watchOS DeviceSupport", "Symbols copied from connected watches.", .safe),
             ("tvOS DeviceSupport", "tvOS DeviceSupport", "Symbols copied from connected Apple TVs.", .safe),
@@ -344,17 +268,8 @@ struct XcodeProbe: StorageProbe {
         // Without an answer there is no telling which Xcode is in use, and
         // offering the active one for deletion is the mistake to avoid.
         guard let active = await ProbeSupport.activeDeveloperDirectory() else { return items }
-        // With the Command Line Tools selected no Xcode is the active one, but
-        // none is unused either: calling the only Xcode "Inactive" offered it
-        // for deletion.
-        guard !active.hasPrefix("/Library/Developer/CommandLineTools") else { return items }
-        // Compared with symlinks resolved: Xcodes.app can make Xcode.app a
-        // link to Xcode-16.0.app and select the link, and the real bundle
-        // behind it must not read as inactive.
-        let activeReal = DiskSize.realPath(active) + "/"
         for app in URL(fileURLWithPath: "/Applications").children()
-        where app.lastPathComponent.hasPrefix("Xcode") && app.pathExtension == "app"
-            && !activeReal.hasPrefix(DiskSize.realPath(app.path) + "/") && !Self.isSymlink(app) {
+        where app.lastPathComponent.hasPrefix("Xcode") && app.pathExtension == "app" && !active.hasPrefix(app.path) {
             if let item = await ProbeSupport.directoryItem(
                 id: "xcode-app-\(app.lastPathComponent)", category: .xcode,
                 name: "Inactive \(app.lastPathComponent)",

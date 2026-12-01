@@ -105,21 +105,8 @@ enum ScanHistory {
 
     // MARK: Writing
 
-    /// The setting the app writes when history is switched on or off.
-    static let enabledKey = "keepsHistory"
-
-    /// Read under the write lock by every writer. A scan that began while
-    /// history was on records from a background task when it ends; checking
-    /// only at the start let it write the file again after it was turned off
-    /// and deleted.
-    private static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
-    }
-
     static func record(_ items: [StorageItem], freeBytes: Int64, at date: Date = .now) {
-        writeLock.lock()
-        defer { writeLock.unlock() }
-        guard isEnabled, var log = loadForWriting() else { return }
+        var log = load()
         var sizes: [String: Int64] = [:]
         var names: [String: String] = [:]
         var categories: [String: String] = [:]
@@ -141,31 +128,19 @@ enum ScanHistory {
     }
 
     static func record(deleted item: StorageItem, bytes: Int64, at date: Date = .now) {
-        record(deleted: [(item, bytes)], at: date)
-    }
-
-    /// A whole batch in one read and one write, rather than one per item.
-    static func record(deleted batch: [(item: StorageItem, bytes: Int64)], at date: Date = .now) {
-        guard !batch.isEmpty else { return }
-        writeLock.lock()
-        defer { writeLock.unlock() }
-        guard isEnabled, var log = loadForWriting() else { return }
-        for (item, bytes) in batch {
-            log.deletions.append(Deletion(
-                date: date,
-                itemID: item.id,
-                name: item.name,
-                category: item.category.rawValue,
-                paths: item.action.paths.map(\.path),
-                bytes: bytes
-            ))
-        }
+        var log = load()
+        log.deletions.append(Deletion(
+            date: date,
+            itemID: item.id,
+            name: item.name,
+            category: item.category.rawValue,
+            paths: item.action.paths.map(\.path),
+            bytes: bytes
+        ))
         save(prune(log, now: date))
     }
 
     static func forget() {
-        writeLock.lock()
-        defer { writeLock.unlock() }
         try? FileManager.default.removeItem(at: fileURL)
     }
 
@@ -201,21 +176,6 @@ enum ScanHistory {
         return (current.totalBytes - baseline.totalBytes, baseline.date)
     }
 
-    /// Each item's change since the last scan at least `days` old, for the
-    /// items both scans measured. An item the older scan did not know is left
-    /// out rather than counted whole: DerivedData split into one row per
-    /// project, and every one of those rows would otherwise read as new.
-    static func itemChanges(overPastDays days: Int, in log: Log) -> [String: Int64] {
-        guard let current = log.scans.last else { return [:] }
-        let cutoff = current.date.addingTimeInterval(-Double(days) * 24 * 60 * 60)
-        guard let baseline = log.scans.last(where: { $0.date <= cutoff }) else { return [:] }
-        var changes: [String: Int64] = [:]
-        for (id, now) in current.sizes {
-            if let before = baseline.sizes[id] { changes[id] = now - before }
-        }
-        return changes
-    }
-
     /// Items that have grown most since the earliest scan still on file that
     /// also knew them, largest growth first.
     static func fastestGrowing(in log: Log, limit: Int = 5) -> [(name: String, bytes: Int64, since: Date)] {
@@ -229,41 +189,6 @@ enum ScanHistory {
             growth.append((current.names[id] ?? id, now - before, first.date))
         }
         return growth.sorted { $0.bytes > $1.bytes }.prefix(limit).map { $0 }
-    }
-
-    /// One item's part in a category's growth.
-    struct GrowthContributor: Equatable, Sendable {
-        let id: String
-        let name: String
-        let currentBytes: Int64
-        /// Its usual size, or nil when no earlier scan knew it.
-        let baselineBytes: Int64?
-
-        var growthBytes: Int64 { currentBytes - (baselineBytes ?? 0) }
-        var isNew: Bool { baselineBytes == nil }
-    }
-
-    /// Which items in a category are why it is bigger than usual: each one's
-    /// current size against its median over the same recent scans the category
-    /// alert uses, largest growth first. Items under 50 MB of growth are left
-    /// out, so one wobbling cache does not stand beside the real cause.
-    static func growthContributors(
-        in category: StorageCategory, log: Log, limit: Int = 8
-    ) -> [GrowthContributor] {
-        guard let current = log.scans.last else { return [] }
-        let earlier = Array(log.scans.dropLast().suffix(baselineScans))
-        guard !earlier.isEmpty else { return [] }
-
-        let contributors: [GrowthContributor] = current.sizes.compactMap { id, now in
-            guard current.categories[id] == category.rawValue else { return nil }
-            let prior = earlier.compactMap { $0.sizes[id] }.sorted()
-            let contributor = GrowthContributor(
-                id: id, name: current.names[id] ?? id, currentBytes: now,
-                baselineBytes: prior.isEmpty ? nil : prior[prior.count / 2]
-            )
-            return contributor.growthBytes >= 50 * 1_048_576 ? contributor : nil
-        }
-        return contributors.sorted { $0.growthBytes > $1.growthBytes }.prefix(limit).map { $0 }
     }
 
     /// How many earlier scans the growth baseline is taken from.
@@ -325,28 +250,6 @@ enum ScanHistory {
     }
 
     // MARK: Storage
-
-    /// The scan records from a detached task and a delete from the main
-    /// actor, each reading the file, appending and writing it back. Without
-    /// this, a delete that lands while a scan is being written loses one of
-    /// the two.
-    private static let writeLock = NSLock()
-
-    /// The log to append to, or nil when there is a file that cannot be read
-    /// and it could not be moved out of the way.
-    ///
-    /// `load()` answers an unreadable file with an empty log, which is right
-    /// for showing it and wrong for writing: the next save would replace six
-    /// months of history with one scan. The file is kept beside the new one
-    /// instead, so a newer version's format or one damaged entry costs the
-    /// trend lines, not the record.
-    static func loadForWriting(at url: URL = fileURL) -> Log? {
-        guard let data = try? Data(contentsOf: url) else { return Log() }
-        if let log = try? decoder.decode(Log.self, from: data) { return log }
-        let stamp = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
-        let aside = url.deletingLastPathComponent().appending(path: "history-unreadable-\(stamp).json")
-        return (try? FileManager.default.moveItem(at: url, to: aside)) != nil ? Log() : nil
-    }
 
     private static var decoder: JSONDecoder {
         let decoder = JSONDecoder()

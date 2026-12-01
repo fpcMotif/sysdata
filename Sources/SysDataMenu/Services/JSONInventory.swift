@@ -4,9 +4,9 @@ import Foundation
 enum ProbeRegistry {
     static let all: [any StorageProbe] = [
         SnapshotProbe(), SimulatorProbe(), RuntimeProbe(), XcodeProbe(), PackageProbe(),
-        DeveloperToolProbe(), AIModelProbe(), LogProbe(), TempProbe(), DockerProbe(), VirtualMachineProbe(),
+        DeveloperToolProbe(), LogProbe(), TempProbe(), DockerProbe(), VirtualMachineProbe(),
         TrashProbe(), BackupProbe(), SharedProbe(), AndroidProbe(), AppCacheProbe(), AppDataProbe(),
-        ProjectProbe(), SystemProbe(), JetBrainsProbe(), UnityProbe(), SoundLibraryProbe(), ChatAppProbe(),
+        ProjectProbe(), SystemProbe(),
     ]
 
     /// Runs every probe concurrently, then the catch-all with what they claimed.
@@ -17,36 +17,9 @@ enum ProbeRegistry {
             }
             var collected: [StorageItem] = []
             for await batch in group { collected += batch }
-            return withoutOverlaps(collected)
+            return collected
         }
         return results + (await LargeFolderProbe(claimed: results.flatMap(\.claimedURLs)).probe())
-    }
-
-    /// Rows built by walking whatever is in a folder rather than by knowing
-    /// what it is. The probes run at once and cannot see each other's
-    /// claims, so one of these can contain a location another probe names.
-    private static let genericPrefixes = [
-        "tool-hidden-", "tool-cache-", "app-support-", "app-cache-", "app-container-", "app-group-",
-        // A container engine's whole folder, measured as one row, while the
-        // Docker rows report what is inside its VM disk.
-        "tool-.colima", "tool-.orbstack",
-    ]
-
-    /// Drops every generic row that contains another row's location: its
-    /// size counts those bytes a second time, in the header, the plan and
-    /// the weekly clean. The catch-all then walks the dropped folder, sees
-    /// the claimed part inside it and reports only what is left over.
-    static func withoutOverlaps(_ items: [StorageItem]) -> [StorageItem] {
-        let claims = items.map { item in
-            (id: item.id, paths: item.claimedURLs.map { DiskSize.realPath($0.standardizedFileURL.path) })
-        }
-        return items.filter { item in
-            guard genericPrefixes.contains(where: item.id.hasPrefix), let root = item.revealURL else { return true }
-            let prefix = DiskSize.realPath(root.standardizedFileURL.path) + "/"
-            return !claims.contains { other in
-                other.id != item.id && other.paths.contains { $0.hasPrefix(prefix) }
-            }
-        }
     }
 }
 

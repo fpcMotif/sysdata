@@ -40,7 +40,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
     /// and nothing to show in it.
     func use(_ model: ScanModel) {
         self.model = model
-        MenuBarIcon.apply(model.showsMenuBarIcon)
         syncActivationPolicy(windowIsOpen: window?.isVisible ?? false)
     }
 
@@ -99,14 +98,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
         }
         let window = self.window ?? make(for: model)
         self.window = window
-        // A closed window is kept for its frame, not its contents: a
-        // confirmation card left open would come back holding a snapshot of
-        // an item from before the next scan, and settings toggled in the menu
-        // bar panel since would read stale.
-        if closedSinceShown {
-            window.contentView = Self.content(for: model)
-            closedSinceShown = false
-        }
         syncActivationPolicy(windowIsOpen: true)
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
@@ -138,9 +129,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private var hasOpenMenuBarPanel: Bool {
         NSApplication.shared.windows.contains {
             $0 !== window && $0 !== prompt && $0.isVisible
-                // The status item's own windows are always visible; they are
-                // not the panel this waits for.
-                && !$0.className.contains("NSStatusBarWindow")
         }
     }
 
@@ -148,23 +136,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
     /// app in the Dock: an app with no icon and no Dock tile cannot be
     /// reached again, which is not a preference, it is a disappearance.
     func menuBarPreferenceChanged() {
-        applyMenuBarIconPreference()
         syncActivationPolicy(windowIsOpen: window?.isVisible ?? false)
     }
-
-    /// Puts the status item in the state the preference asks for. Called after
-    /// launch as well as on the switch, because the item does not exist yet
-    /// when the app is being built.
-    func applyMenuBarIconPreference() {
-        MenuBarIcon.apply(model?.showsMenuBarIcon ?? true)
-    }
-
-    private static func content(for model: ScanModel) -> NSView {
-        NSHostingView(rootView: MenuView(presentation: .window).environment(model))
-    }
-
-    /// Set when the list window closes, so the next show starts it afresh.
-    private var closedSinceShown = false
 
     func windowWillClose(_ notification: Notification) {
         let closing = notification.object as AnyObject?
@@ -174,7 +147,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
             Self.hasChosenPresentation = true
             prompt = nil
         }
-        if closing === window { closedSinceShown = true }
         let windowStaysOpen = closing !== window && (window?.isVisible ?? false)
         syncActivationPolicy(windowIsOpen: windowStaysOpen)
     }
@@ -200,7 +172,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
             ?? "System Data Unpacked"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.contentView = Self.content(for: model)
+        window.contentView = NSHostingView(
+            rootView: MenuView(presentation: .window).environment(model)
+        )
         window.minSize = Self.minimumSize
         window.delegate = self
         // Closing the window must not deallocate it: the menu bar item and the

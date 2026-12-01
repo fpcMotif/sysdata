@@ -2,7 +2,7 @@ import Foundation
 
 /// Groups in the menu, in display order.
 enum StorageCategory: String, CaseIterable, Identifiable, Sendable {
-    case snapshots, simulators, runtimes, xcode, packages, tools, ai, logs, temp, docker
+    case snapshots, simulators, runtimes, xcode, packages, tools, logs, temp, docker
     case vms, trash, backups, shared, android, apps, projects, system, other
 
     var id: String { rawValue }
@@ -15,7 +15,6 @@ enum StorageCategory: String, CaseIterable, Identifiable, Sendable {
         case .xcode: L("Xcode")
         case .packages: L("Package managers")
         case .tools: L("Developer tool data")
-        case .ai: L("AI models and tools")
         case .logs: L("Logs & diagnostics")
         case .temp: L("Temporary files")
         case .docker: L("Docker")
@@ -175,19 +174,6 @@ struct StorageItem: Identifiable, Sendable {
     /// Locations this item accounts for beyond its action and reveal paths
     /// (for example the second half of the unified log store).
     let alsoClaims: [URL]
-    /// The project this item was built for, when it belongs to one: its
-    /// node_modules or .build, or its folder in DerivedData. The Projects view
-    /// groups by it.
-    let project: URL?
-    /// For a project's build output, when anything inside it was last
-    /// written: the last build. `lastModified` is the project's own activity
-    /// instead, so the two answer different questions.
-    let builtAt: Date?
-    /// The id of a row this one replaced. Someone who hid that row to keep
-    /// what was in it — the README suggests it for Ollama models — has hidden
-    /// the rows it was split into as well, rather than meeting every one of
-    /// them again the day the split shipped.
-    let hiddenWith: String?
 
     init(
         id: String,
@@ -199,10 +185,7 @@ struct StorageItem: Identifiable, Sendable {
         action: ReclaimAction,
         revealURL: URL? = nil,
         lastModified: Date? = nil,
-        alsoClaims: [URL] = [],
-        project: URL? = nil,
-        builtAt: Date? = nil,
-        hiddenWith: String? = nil
+        alsoClaims: [URL] = []
     ) {
         self.id = id
         self.category = category
@@ -214,18 +197,6 @@ struct StorageItem: Identifiable, Sendable {
         self.revealURL = revealURL
         self.lastModified = lastModified
         self.alsoClaims = alsoClaims
-        self.project = project
-        self.builtAt = builtAt
-        self.hiddenWith = hiddenWith
-    }
-
-    /// The same item at a new size, after it was shrunk in place.
-    func resized(to bytes: Int64) -> StorageItem {
-        StorageItem(
-            id: id, category: category, name: name, detail: detail, sizeBytes: bytes,
-            safety: safety, action: action, revealURL: revealURL, lastModified: lastModified,
-            alsoClaims: alsoClaims, project: project, builtAt: builtAt, hiddenWith: hiddenWith
-        )
     }
 
     /// Whole days since anything inside changed.
@@ -238,13 +209,7 @@ struct StorageItem: Identifiable, Sendable {
     /// worth a badge. Below a fortnight the age says nothing useful: a cache
     /// touched yesterday and one touched last week are both simply in use.
     var idleLabel: String? {
-        idleDays.flatMap(Self.idlePhrase)
-    }
-
-    /// "3 months idle", or nil under a fortnight. Shared with the Projects
-    /// view, so a project and its rows describe the same age the same way.
-    static func idlePhrase(days: Int) -> String? {
-        guard days >= 14 else { return nil }
+        guard let days = idleDays, days >= 14 else { return nil }
         let months = days / 30
         let years = days / 365
         if years >= 1 { return years == 1 ? L("1 year idle") : L("%lld years idle", years) }
@@ -254,12 +219,7 @@ struct StorageItem: Identifiable, Sendable {
 
     /// Every location this item accounts for, so the catch-all scan can skip it.
     var claimedURLs: [URL] {
-        // A Compose project's row reveals the project folder, but its bytes
-        // are images and volumes inside Docker's VM. Claiming the folder hid
-        // everything in it from the catch-all — the whole home folder, when a
-        // project's working directory was home.
-        let revealClaims = category == .docker && project != nil ? nil : revealURL
-        return action.paths + (revealClaims.map { [$0] } ?? []) + alsoClaims
+        action.paths + (revealURL.map { [$0] } ?? []) + alsoClaims
     }
 
     /// Whether the filter keeps this item. The category title is matched too,
