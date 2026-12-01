@@ -1,0 +1,18 @@
+{
+  "freeBytes": 48200000000,
+  "generatedAt": "2026-12-01T03:00:00Z",
+  "purgeableBytes": 6100000000,
+  "totalBytes": 61530000000,
+  "items": [
+    {"category": "simulators", "detail": "4 devices not booted in 90 days", "id": "sim-unused", "manual": false, "name": "Unused simulators", "safety": "review", "sizeBytes": 14200000000},
+    {"category": "runtimes", "detail": "iOS 17.5, watchOS 10.5", "id": "runtime-old", "manual": false, "name": "Older simulator runtimes", "safety": "review", "sizeBytes": 11800000000},
+    {"category": "xcode", "detail": "Build products and indexes", "id": "xcode-derived", "manual": false, "name": "DerivedData", "safety": "safe", "sizeBytes": 9400000000},
+    {"category": "xcode", "detail": "Symbols for devices you plugged in", "id": "xcode-device-support", "manual": false, "name": "iOS DeviceSupport", "safety": "safe", "sizeBytes": 6300000000},
+    {"category": "packages", "detail": "~/Library/Caches/Homebrew", "id": "pkg-brew", "manual": false, "name": "Homebrew downloads", "safety": "safe", "sizeBytes": 3100000000},
+    {"category": "packages", "detail": "~/.bun/install/cache", "id": "pkg-bun", "manual": false, "name": "Bun cache", "safety": "safe", "sizeBytes": 2200000000},
+    {"category": "ai", "detail": "~/.ollama/models", "id": "ai-ollama", "manual": false, "name": "Ollama models", "safety": "review", "sizeBytes": 8900000000},
+    {"category": "logs", "detail": "Crash reports and diagnostics", "id": "logs-diag", "manual": false, "name": "Diagnostic reports", "safety": "safe", "sizeBytes": 830000000},
+    {"category": "trash", "detail": "Emptied by Finder", "id": "trash", "manual": false, "name": "Trash", "safety": "review", "sizeBytes": 2400000000},
+    {"category": "snapshots", "detail": "Thinned by macOS when space runs low", "id": "tm-local", "manual": true, "name": "Local snapshots", "safety": "manual", "sizeBytes": 2400000000}
+  ]
+}
