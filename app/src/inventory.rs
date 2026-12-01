@@ -28,6 +28,10 @@ pub struct Item {
     pub path: Option<String>,
     pub last_modified: Option<String>,
     pub idle_days: Option<i64>,
+    #[serde(default)]
+    pub plan: Vec<String>,
+    #[serde(default)]
+    pub needs_administrator: bool,
 }
 
 pub struct Section<'a> {

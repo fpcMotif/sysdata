@@ -92,16 +92,21 @@ pub fn without_overlaps(items: Vec<StorageItem>) -> Vec<StorageItem> {
 }
 
 pub fn snapshot() -> Inventory {
+    snapshot_with_items().0
+}
+
+pub fn snapshot_with_items() -> (Inventory, Vec<StorageItem>) {
     let mut items = inventory();
     items.sort_by_key(|i| std::cmp::Reverse(i.size_bytes.unwrap_or(0)));
     let records: Vec<Item> = items.iter().map(record).collect();
-    Inventory {
+    let inventory = Inventory {
         generated_at: humantime::format_rfc3339_seconds(SystemTime::now()).to_string(),
         free_bytes: disk::free_space(),
         purgeable_bytes: disk::purgeable_space(),
         total_bytes: items.iter().filter_map(|i| i.size_bytes).sum(),
         items: records,
-    }
+    };
+    (inventory, items)
 }
 
 fn record(item: &StorageItem) -> Item {
@@ -116,6 +121,8 @@ fn record(item: &StorageItem) -> Item {
         path: item.reveal.as_ref().map(|p| p.to_string_lossy().into_owned()),
         last_modified: item.last_modified.map(|t| humantime::format_rfc3339_seconds(t).to_string()),
         idle_days: item.idle_days(),
+        plan: item.action.plan(),
+        needs_administrator: item.action.needs_administrator(),
     }
 }
 
