@@ -1,10 +1,10 @@
 # System Data Unpacked
 
-> A free Mac app that opens macOS "System Data" — the largest, least explained line in Storage settings — and lets you delete what is inside it item by item, or shrink it without deleting anything, with every command shown before it runs. Menu bar or window, macOS 14 or later, no account and no analytics.
+> A free Mac app that opens macOS "System Data" — the largest, least explained line in Storage settings — and lets you delete what is inside it, item by item, with every command shown before it runs. Menu bar or window, macOS 14 or later, no account and no analytics.
 
 Site: https://macos-sysdata.yigitech.dev/
 Source: https://github.com/Jarvis322/macos-sysdata
-Version: 1.13.4
+Version: 1.5.3
 Author: Yigit Can Polat (https://yigitech.dev, https://x.com/yigitech, https://github.com/Jarvis322)
 
 Everything below is the project's README, the same text the repository carries.
@@ -19,11 +19,6 @@ machine disks, the unified log, per-app data folders.
 This app opens the bucket. It is not a cache cleaner: `~/Library/Caches` is
 one small line among fifty, and the app never deletes anything you did not
 click.
-
-To understand it before installing anything, the
-[guide to macOS System Data](https://macos-sysdata.yigitech.dev/macos-system-data/)
-explains what fills it, how to see each part from Terminal, and what is
-safe to clear, with the measurements behind this app.
 
 Every release is listed in [CHANGELOG.md](https://github.com/Jarvis322/macos-sysdata/blob/main/CHANGELOG.md), including the two
 that shipped a broken updater and what to do if you are on one of them. There
@@ -147,31 +142,18 @@ prompt, which is why it asks each time and shows you the command first.
   most useful thing this app can tell you. Switch it off and the file is
   deleted; nothing leaves the machine either way.
 - **Breakdown.** Click a row to see its five largest entries before deciding.
-- **Filter.** A scan finds around 180 items across nineteen groups, so the
+- **Filter.** A scan finds around 180 items across eighteen groups, so the
   field under the header narrows the list by name, description or group. The
   selection survives it, because ticking **Select safe** and then filtering
   to untick two of them is how the two controls are meant to be used
   together. Folding a category keeps it too. Neither one quietly edits the
   batch: the footer says how many selected rows are not on screen, next to
   the button that would take them.
-- **Batch delete.** Tick rows and the tray under the list shows what they
-  come to, with **Deselect** and **Delete N items**. **Select safe**
+- **Batch delete.** Tick rows and use **Delete N selected**. **Select safe**
   ticks everything regenerable that is on screen, and unticks it on a second
-  press. The confirmation lists every item with its size and badge before
-  anything runs, and whether each one rebuilds on this Mac, downloads
-  again, is not needed again or does not come back, with a total of what
-  would need a network to return. Root actions are folded into one script
-  where they can be, and the confirmation says so — including when they cannot, because a delete of
+  press. Root actions are folded into one script where they can be, and the
+  confirmation says so — including when they cannot, because a delete of
   something you do not own is run on its own and asks again.
-- **Shrink instead of delete.** Rows whose folders are only ever read — SDK
-  components, Xcode archives and device support, old JetBrains versions,
-  toolchains, a project's dependencies a week after install, an idle
-  project's build output — carry a Shrink button beside Delete. It stores
-  the same files compressed, the way macOS stores its own, and nothing is
-  deleted: a real `node_modules` went from 454 MB to 224 MB. It leaves a
-  folder alone when its files share blocks with others (pnpm hard links,
-  clones), when it is already compressed, when there is no room for the
-  compressed copy it writes first, or when the folder changes meanwhile.
 - **Read the command first.** The confirmation shows every operation
   verbatim before anything runs — `As administrator: rm -rf
   /Library/Logs/DiagnosticReports/*`, not a count of items. The source is
@@ -185,26 +167,9 @@ prompt, which is why it asks each time and shows you the command first.
   under the line, the window offers to free the safe items in one press.
 - **Weekly summary.** Optional. Once a week, if System Data has grown by more
   than 2 GB, a notification says by how much and what grew most.
-- **Free up…** "I need 20 GB" instead of reading two hundred rows. The menu
-  under **Select safe** takes an amount (5, 10, 20, 50 or 100 GB) and
-  selects the least worrying set of items that adds up to it: everything
-  marked Safe first, largest first, then only as much of Review as is
-  needed, longest untouched first. The Trash comes last. It selects, it
-  does not delete: the batch goes through the same confirmation as any
-  other, with every command shown, and it ends the moment you change the
-  selection. When the amount is out of reach it says how far short
-  everything falls and selects only the Safe items.
-- **Projects on external drives.** Off until switched on in the settings
-  menu. The Projects view then also looks in the `Developer`, `Projects`,
-  `Projeler`, `Code` and `dev` folders at the top of plugged-in drives.
-  Time Machine disks, network shares, read-only volumes and the Mac's own
-  disks are never walked, and nothing else on the drive is.
 - **Unusual growth.** Optional. After the daily scan, a notification when a
   category is at least 50% and 2 GB above its median over its last 14 scans.
-  It waits for another 2 GB before the same category speaks again. Opening
-  the notification goes to **History**, which starts with the items that made
-  that category grow: each one's usual size against its size now, or marked
-  new when no earlier scan knew it.
+  It waits for another 2 GB before the same category speaks again.
 - **Trends.** Each row carries a small line showing where its size has been
   heading over recent scans.
 - **A map of the disk.** Categories start folded and are listed largest
@@ -254,14 +219,6 @@ prompt, which is why it asks each time and shows you the command first.
 - **Idle projects.** Build folders are dated by the project's own files, not
   by the last `npm install`, and one link selects every project nobody has
   changed in 60 days.
-- **Projects.** One row per project with everything it costs, wherever it
-  lies: its `node_modules` and `.next`, its folder in DerivedData, the
-  Docker images only its Compose containers use. It shows how much that
-  grew this week, warns when it was built this week (an archive then lasts
-  only until the next build), marks DerivedData whose project is gone, and
-  archives the lot in one click, never touching source files or Docker
-  volumes. "Copy card" puts the totals on an image for a post, naming no
-  project.
 - **Unused simulator runtimes.** A runtime no installed SDK builds against and
   no simulator sits on is marked unused — every Xcode update leaves one.
 - **Docker, piece by piece.** Build cache, unused images, stopped containers
@@ -285,11 +242,10 @@ prompt, which is why it asks each time and shows you the command first.
 | Simulator runtimes | each installed runtime disk image | Review |
 | Xcode | DerivedData, DeviceSupport, preview devices, caches, Archives, inactive Xcode.app copies | Safe / Review |
 | Package managers | brew, npm, pnpm, yarn, pip, uv, CocoaPods, Gradle, Cargo, SwiftPM, Go, Cypress, Playwright; the whole Homebrew prefix. A pnpm store left behind by an uninstalled pnpm is found by its default path, since `pnpm store path` is exactly what is missing then | Safe / Review / Manual |
-| Developer tool data | nvm/rustup/pyenv/rbenv/SDKMAN toolchains, conda, Maven, CocoaPods specs, Gradle distributions, Go modules, Bun, Deno, VS Code and Cursor extensions, Docker CLI, OrbStack, Lima, Colima; any other hidden home folder over 100 MB | Safe / Review |
-| AI models and tools | Ollama and Hugging Face models, one row per model (an Ollama model is removed with `ollama rm`, never by deleting its blobs); LM Studio and PyTorch downloads; the AI coding tools (Claude Code, Codex, Grok, Copilot, Kilo, Gemini); Claude's local VM bundles and Chrome's on-device model | Review / Manual |
+| Developer tool data | Ollama and Hugging Face models, nvm/rustup/pyenv/rbenv/SDKMAN toolchains, conda, Maven, CocoaPods specs, Gradle distributions, Go modules, Bun, Deno, VS Code and Cursor extensions, Docker CLI, OrbStack, Lima, Colima; the AI coding tools (Claude Code, Codex, Grok, Copilot, Kilo, Gemini, Antigravity); any other hidden home folder over 100 MB | Safe / Review |
 | Logs & diagnostics | unified log store (`log erase`), crash reports, ASL, `~/Library/Logs` | Safe |
 | Temporary files | `/private/var/folders` user cache and temp, files older than 3 days | Safe |
-| Docker | `docker system prune` reclaimable space, and per Compose project the images only its containers use and its attached volumes | Review / Manual |
+| Docker | `docker system prune` reclaimable space | Review |
 | Virtual machines | Parallels, UTM, VMware Fusion, VirtualBox, Tart | Review |
 | Trash | `~/.Trash` | Safe |
 | iOS device backups | each MobileSync backup with device name and date | Review |
@@ -356,52 +312,11 @@ Two things can prompt, and both can be settled one time:
   prompt. Avoiding the prompt entirely would require a privileged helper
   daemon, which is deliberately out of scope for a small tool.
 
-### What Full Disk Access is for
-
-Full Disk Access is a broad grant, and macOS says so. The app asks for it
-for one reason: most of System Data lives in places macOS protects — app
-containers, the caches inside them, Mail and Safari data — and without the
-grant they cannot even be measured. This is what it does with the access,
-and what it does not:
-
-- **It measures.** For almost everything it reads sizes and modification
-  dates by walking directories. It does not open the files.
-- **The only file contents it opens** are its own history file, a few small
-  property lists that name things (the `Info.plist` of a simulator runtime,
-  of an iOS device backup, of the app that owns a folder), and the default
-  alias file of `nvm`.
-- **It never reads your mail, messages, documents, photos or browsing
-  history.** Mail, Messages, Pictures, Music, Movies, Desktop, Documents and
-  Downloads are kept out of the System Data list. Where a probe does look
-  inside Desktop, Documents or Movies, it reports build folders, virtual
-  machines and Final Cut render files, by name and size.
-- **Nothing leaves the Mac.** The one network request is the optional daily
-  update check described under Updates.
-
-The source is public, so each of these statements can be checked: the
-probes are in [`Sources/SysDataMenu/Probes`](https://github.com/Jarvis322/macos-sysdata/blob/main/Sources/SysDataMenu/Probes). The
-grant can be withdrawn at any time with the **−** button in System Settings >
-Privacy & Security; the app then goes back to the reduced scan described
-above. Apple has said it will add further controls around Full Disk Access.
-If that changes how the grant is made, this section and the app will follow.
-
 ## Scripting
 
 ```bash
 "/Applications/System Data Unpacked.app/Contents/MacOS/SysDataMenu" --json > inventory.json
 jq '.items[] | select(.safety == "safe") | [.name, .sizeBytes]' inventory.json
-```
-
-`--clean` does the weekly clean from a terminal. On its own it prints every
-Safe item with the command that would run for it and deletes nothing; add
-`--apply` to delete them. It covers exactly what the automatic clean and the
-Shortcuts action cover — Safe items that need no administrator password — and
-never anything under Review or Manual. It exits 0 when it finished, 1 when
-the scan did not complete or a delete failed, and 2 for a bad option.
-
-```bash
-"/Applications/System Data Unpacked.app/Contents/MacOS/SysDataMenu" --clean
-"/Applications/System Data Unpacked.app/Contents/MacOS/SysDataMenu" --clean --apply
 ```
 
 The output has `freeBytes`, `purgeableBytes`, `totalBytes` and one record per
