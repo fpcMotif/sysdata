@@ -50,6 +50,22 @@ struct SysDataMenuApp: App {
         Updater.unhide(Bundle.main.bundleURL)
         MainWindow.shared.use(model)
         NotificationRouter.install()
+        #if DEBUG
+        if CommandLine.arguments.contains("--effect-panel") {
+            let model = model
+            DispatchQueue.main.async {
+                let window = NSWindow(
+                    contentRect: NSRect(x: 0, y: 0, width: 460, height: 640),
+                    styleMask: [.titled, .closable], backing: .buffered, defer: false
+                )
+                window.isReleasedWhenClosed = false
+                window.title = "System Data (Effect UI)"
+                window.contentView = NSHostingView(rootView: EffectPanel(model: model).environment(model))
+                window.center()
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+        #endif
     }
 
     var body: some Scene {
@@ -57,7 +73,7 @@ struct SysDataMenuApp: App {
         // (MenuBarIcon), because changing isInserted after the scene is built
         // did not take the icon out of the menu bar.
         MenuBarExtra(isInserted: .constant(true)) {
-            MenuView()
+            EffectPanel(model: model)
                 .environment(model)
         } label: {
             menuBarLabel
