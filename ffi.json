@@ -1,0 +1,624 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "sdPrepare",
+      "symbol": "sd_prepare",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "sdThreadCount",
+      "symbol": "sd_thread_count",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "sdMeasure",
+      "symbol": "sd_measure",
+      "params": [
+        "string",
+        "f64",
+        "bool"
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "sdLastNewest",
+      "symbol": "sd_last_newest",
+      "params": [],
+      "returns": "f64"
+    },
+    {
+      "name": "sdKnownClear",
+      "symbol": "sd_known_clear",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "sdDirSizes",
+      "symbol": "sd_dir_sizes",
+      "params": [
+        "string",
+        "i32",
+        "string",
+        {
+          "callback": {
+            "id": "size",
+            "params": [
+              "string",
+              "f64"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdChildren",
+      "symbol": "sd_children",
+      "params": [
+        "string",
+        {
+          "callback": {
+            "id": "entry",
+            "params": [
+              "string",
+              "i32",
+              "f64"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdSubdirectories",
+      "symbol": "sd_subdirectories",
+      "params": [
+        "string",
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdProjectModified",
+      "symbol": "sd_project_modified",
+      "params": [
+        "string"
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "sdCanList",
+      "symbol": "sd_can_list",
+      "params": [
+        "string"
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "sdShallowModified",
+      "symbol": "sd_shallow_modified",
+      "params": [
+        "string"
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "sdKind",
+      "symbol": "sd_kind",
+      "params": [
+        "string",
+        "bool"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdMode",
+      "symbol": "sd_mode",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdDevice",
+      "symbol": "sd_device",
+      "params": [
+        "string",
+        "bool"
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "sdMtime",
+      "symbol": "sd_mtime",
+      "params": [
+        "string"
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "sdIsFlagProtected",
+      "symbol": "sd_is_flag_protected",
+      "params": [
+        "string"
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "sdNeedsRoot",
+      "symbol": "sd_needs_root",
+      "params": [
+        "string"
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "sdRealpath",
+      "symbol": "sd_realpath",
+      "params": [
+        "string",
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdConfstr",
+      "symbol": "sd_confstr",
+      "params": [
+        "i32",
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdExecutablePath",
+      "symbol": "sd_executable_path",
+      "params": [
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdReadFile",
+      "symbol": "sd_read_file",
+      "params": [
+        "string",
+        "f64",
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdUnlink",
+      "symbol": "sd_unlink",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdRmdir",
+      "symbol": "sd_rmdir",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdRemoveTree",
+      "symbol": "sd_remove_tree",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdMakePath",
+      "symbol": "sd_make_path",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdPublishFile",
+      "symbol": "sd_publish_file",
+      "params": [
+        "string",
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdSymlink",
+      "symbol": "sd_symlink",
+      "params": [
+        "string",
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdMakeTempDir",
+      "symbol": "sd_make_temp_dir",
+      "params": [
+        {
+          "callback": {
+            "id": "text",
+            "params": [
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdNow",
+      "symbol": "sd_now",
+      "params": [],
+      "returns": "f64"
+    },
+    {
+      "name": "sdMonotonicMs",
+      "symbol": "sd_monotonic_ms",
+      "params": [],
+      "returns": "f64"
+    },
+    {
+      "name": "sdMemInfo",
+      "symbol": "sd_mem_info",
+      "params": [
+        {
+          "callback": {
+            "id": "space",
+            "params": [
+              "f64",
+              "f64",
+              "f64"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdRun",
+      "symbol": "sd_run",
+      "params": [
+        "string",
+        "string",
+        "bool",
+        "f64",
+        {
+          "callback": {
+            "id": "run",
+            "params": [
+              "i32",
+              "bool",
+              "string"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdDiskSpace",
+      "symbol": "sd_disk_space",
+      "params": [
+        {
+          "callback": {
+            "id": "space",
+            "params": [
+              "f64",
+              "f64",
+              "f64"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdPlist",
+      "symbol": "sd_plist",
+      "params": [
+        "string",
+        "string",
+        {
+          "callback": {
+            "id": "plist",
+            "params": [
+              "string",
+              "i32",
+              "string",
+              "f64"
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdTrash",
+      "symbol": "sd_trash",
+      "params": [
+        "string"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sdReveal",
+      "symbol": "sd_reveal",
+      "params": [
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sdIsDark",
+      "symbol": "sd_is_dark",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "uiInit",
+      "symbol": "ui_init",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiOnAction",
+      "symbol": "ui_on_action",
+      "params": [
+        {
+          "callback": {
+            "id": "action",
+            "params": [
+              "i32",
+              "i32",
+              {
+                "context": "action"
+              }
+            ],
+            "returns": "void",
+            "lifetime": "retained"
+          }
+        },
+        {
+          "context": "action"
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiOffAction",
+      "symbol": "ui_off_action",
+      "params": [
+        {
+          "callback": {
+            "release": "uiOnAction:action"
+          }
+        },
+        {
+          "context": "uiOnAction:action"
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiSetTitle",
+      "symbol": "ui_set_title",
+      "params": [
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuBegin",
+      "symbol": "ui_menu_begin",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuHeader",
+      "symbol": "ui_menu_header",
+      "params": [
+        "string",
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuItem",
+      "symbol": "ui_menu_item",
+      "params": [
+        "i32",
+        "string",
+        "string",
+        "string",
+        "bool",
+        "i32",
+        "i32"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuSubBegin",
+      "symbol": "ui_menu_sub_begin",
+      "params": [
+        "string",
+        "string",
+        "string",
+        "i32"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuSubEnd",
+      "symbol": "ui_menu_sub_end",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuSeparator",
+      "symbol": "ui_menu_separator",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiMenuCommit",
+      "symbol": "ui_menu_commit",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiRowsBegin",
+      "symbol": "ui_rows_begin",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiRow",
+      "symbol": "ui_row",
+      "params": [
+        "i32",
+        "bool",
+        "string",
+        "string",
+        "string",
+        "string",
+        "bool",
+        "bool"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiRowsCommit",
+      "symbol": "ui_rows_commit",
+      "params": [],
+      "returns": "void"
+    },
+    {
+      "name": "uiWindowStatus",
+      "symbol": "ui_window_status",
+      "params": [
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiWindowShow",
+      "symbol": "ui_window_show",
+      "params": [
+        "string",
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiWindowVisible",
+      "symbol": "ui_window_visible",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "uiConfirm",
+      "symbol": "ui_confirm",
+      "params": [
+        "string",
+        "string",
+        "string",
+        "bool"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "uiAlert",
+      "symbol": "ui_alert",
+      "params": [
+        "string",
+        "string"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "uiPump",
+      "symbol": "ui_pump",
+      "params": [
+        "f64"
+      ],
+      "returns": "i32"
+    }
+  ],
+  "libraries": [
+    "./build/libsysdata.a"
+  ],
+  "frameworks": [
+    "AppKit",
+    "Foundation"
+  ]
+}
