@@ -5,6 +5,9 @@ let package = Package(
     name: "SysDataMenu",
     defaultLocalization: "en",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        .package(url: "https://github.com/tanvesh01/effect-swiftui.git", revision: "1754f3c0efbf252e3077d73bd05431482bfc1a65"),
+    ],
     targets: [
         .target(
             name: "WidgetSnapshot",
@@ -20,7 +23,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "SysDataMenu",
-            dependencies: ["WidgetSnapshot"],
+            dependencies: [
+                "WidgetSnapshot",
+                .product(name: "EffectSwiftUI", package: "effect-swiftui"),
+            ],
             path: "Sources/SysDataMenu",
             // The catalogue is the source the .lproj tables are generated
             // from, not a resource. Xcode's build system, which the universal
