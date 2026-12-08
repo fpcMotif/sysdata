@@ -48,7 +48,7 @@ export function makeEnv(system: boolean, home: string = sys.home()): Env {
 
 /** A probe's view of the scan. */
 export class Scan {
-  private readonly simctlCache = new Map<string, unknown>();
+  private readonly simctlCache = new Map<string, string | null>();
 
   constructor(readonly env: Env) {}
 
@@ -78,21 +78,18 @@ export class Scan {
   }
 
   /** `xcrun simctl …` as parsed JSON, or null without developer tools. */
-  simctl(args: string[]): unknown {
+  simctl<T>(args: string[]): T | null {
     if (this.env.developerDir === null) return null;
     const key = args.join("\0");
-    if (this.simctlCache.has(key)) return this.simctlCache.get(key) ?? null;
-    const text = proc.probe("/usr/bin/xcrun", ["simctl", ...args]);
-    if (text === null) {
-      this.simctlCache.set(key, null);
-      return null;
+    let text = this.simctlCache.get(key);
+    if (text === undefined) {
+      text = proc.probe("/usr/bin/xcrun", ["simctl", ...args]);
+      this.simctlCache.set(key, text);
     }
+    if (text === null) return null;
     try {
-      const parsed = JSON.parse(text) as unknown;
-      this.simctlCache.set(key, parsed);
-      return parsed;
+      return JSON.parse(text) as T;
     } catch {
-      this.simctlCache.set(key, null);
       return null;
     }
   }
@@ -127,10 +124,16 @@ export function item(
   fields: Pick<Item, "id" | "category" | "name" | "detail" | "size" | "safety" | "action"> & Partial<Item>,
 ): Item {
   return {
-    reveal: null,
-    modified: null,
-    alsoClaims: [],
-    ...fields,
+    id: fields.id,
+    category: fields.category,
+    name: fields.name,
+    detail: fields.detail,
+    size: fields.size,
+    safety: fields.safety,
+    action: fields.action,
+    reveal: fields.reveal ?? null,
+    modified: fields.modified ?? null,
+    alsoClaims: fields.alsoClaims ?? [],
   };
 }
 

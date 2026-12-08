@@ -7,27 +7,38 @@ import { parseIso8601 } from "../time.ts";
 
 const xcrun = "/usr/bin/xcrun";
 
-function obj(v: unknown): Record<string, unknown> | null {
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-}
+type SimDevice = {
+  name?: string;
+  udid?: string;
+  dataPath?: string;
+  dataPathSize?: number;
+  isAvailable?: boolean;
+};
 
-function str(v: unknown): string | null {
-  return typeof v === "string" ? v : null;
-}
+type DeviceList = { devices?: Record<string, SimDevice[]> };
+
+type SimRuntime = {
+  deletable?: boolean;
+  version?: string;
+  build?: string;
+  runtimeIdentifier?: string;
+  platformIdentifier?: string;
+  lastUsedAt?: string;
+  sizeBytes?: number;
+  path?: string;
+};
+
+type RuntimeMatches = Record<string, { chosenRuntimeBuild?: string }>;
 
 /** A JSON number truncated toward zero, or null for anything else. */
-function integer(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : null;
+function integer(v: number | undefined): number | null {
+  return v !== undefined && Number.isFinite(v) ? Math.trunc(v) : null;
 }
 
 /** A size field that may be missing; negative counts as missing. */
-function unsigned(v: unknown): number | null {
+function unsigned(v: number | undefined): number | null {
   const n = integer(v);
   return n === null || n < 0 ? null : n;
-}
-
-function bool(v: unknown): boolean {
-  return v === true;
 }
 
 /** APFS keeps hourly Time Machine snapshots on the boot volume. Finder
@@ -67,29 +78,23 @@ export function simulators(s: Scan): Item[] {
   const caches: string[] = [];
   let cacheBytes = 0;
   let devicesCounted = 0;
-  const listing = s.simctl(["list", "devices", "-j"]);
+  const listing = s.simctl<DeviceList>(["list", "devices", "-j"]);
   if (listing !== null) {
-    const byRuntime = obj(listing);
-    if (byRuntime === null) return out;
-    const devices = obj(byRuntime["devices"]);
-    if (devices === null) return out;
+    const devices = listing.devices;
+    if (devices === undefined) return out;
     for (const runtimeKey of Object.keys(devices)) {
       const runtime = runtimeName(runtimeKey);
-      const list = devices[runtimeKey];
-      if (!Array.isArray(list)) continue;
-      for (const deviceValue of list as unknown[]) {
-        const device = obj(deviceValue);
-        if (device === null) continue;
-        const name = str(device["name"]);
-        if (name === null) continue;
-        const udid = str(device["udid"]);
-        if (udid === null) continue;
-        const dataPath = str(device["dataPath"]);
-        if (dataPath === null) continue;
-        const dataSize = unsigned(device["dataPathSize"]);
-        const available = device["isAvailable"];
+      for (const device of devices[runtimeKey] ?? []) {
+        const name = device.name;
+        if (name === undefined) continue;
+        const udid = device.udid;
+        if (udid === undefined) continue;
+        const dataPath = device.dataPath;
+        if (dataPath === undefined) continue;
+        const dataSize = unsigned(device.dataPathSize);
+        const available = device.isAvailable;
         if (available === undefined) continue;
-        if (!bool(available)) {
+        if (!available) {
           out.push(
             item({
               id: `sim-unavailable-${udid}`,
@@ -185,56 +190,44 @@ function runtimeName(full: string): string {
 export function runtimes(s: Scan): Item[] {
   const out: Item[] = [];
   if (!s.env.system || s.env.developerDir === null) return out;
-  const listing = s.simctl(["runtime", "list", "-j"]);
-  if (listing === null) return out;
+  const list = s.simctl<Record<string, SimRuntime>>(["runtime", "list", "-j"]);
+  if (list === null) return out;
   // Which runtime each SDK builds against, and which runtimes still carry
   // a device. Missing either answer means "unused" is never claimed.
   let chosen: Set<string> | null = null;
-  const matches = s.simctl(["runtime", "match", "list", "-j"]);
+  const matches = s.simctl<RuntimeMatches>(["runtime", "match", "list", "-j"]);
   if (matches !== null) {
-    const map = obj(matches);
-    if (map !== null) {
-      const set = new Set<string>();
-      for (const key of Object.keys(map)) {
-        const perTarget = obj(map[key]);
-        if (perTarget === null) continue;
-        const build = str(perTarget["chosenRuntimeBuild"]);
-        if (build === null) continue;
-        set.add(build);
-      }
-      chosen = set;
+    const set = new Set<string>();
+    for (const key of Object.keys(matches)) {
+      const build = matches[key]?.chosenRuntimeBuild;
+      if (build === undefined) continue;
+      set.add(build);
     }
+    chosen = set;
   }
-  let devices: Record<string, unknown> | null = null;
-  const deviceListing = s.simctl(["list", "devices", "-j"]);
+  let devices: Record<string, SimDevice[]> | null = null;
+  const deviceListing = s.simctl<DeviceList>(["list", "devices", "-j"]);
   if (deviceListing !== null) {
-    const top = obj(deviceListing);
-    if (top !== null) {
-      if (top["devices"] === undefined) return out;
-      const map = obj(top["devices"]);
-      if (map !== null) devices = map;
-    }
+    if (deviceListing.devices === undefined) return out;
+    devices = deviceListing.devices;
   }
-  const list = obj(listing);
-  if (list === null) return out;
   for (const identifier of Object.keys(list)) {
-    const runtime = obj(list[identifier]);
-    if (runtime === null) continue;
-    const deletable = runtime["deletable"];
-    if (deletable === undefined || !bool(deletable)) continue;
-    const version = str(runtime["version"]);
-    if (version === null) continue;
-    const build = str(runtime["build"]);
-    if (build === null) continue;
-    const runtimeId = str(runtime["runtimeIdentifier"]);
-    if (runtimeId === null) continue;
-    const platform = platformName(runtime["platformIdentifier"]);
-    const lastUsed = runtime["lastUsedAt"];
+    const runtime = list[identifier];
+    if (runtime === undefined) continue;
+    if (runtime.deletable !== true) continue;
+    const version = runtime.version;
+    if (version === undefined) continue;
+    const build = runtime.build;
+    if (build === undefined) continue;
+    const runtimeId = runtime.runtimeIdentifier;
+    if (runtimeId === undefined) continue;
+    const platform = platformName(runtime.platformIdentifier ?? "");
+    const lastUsed = runtime.lastUsedAt;
     let unused = false;
     if (chosen !== null && !chosen.has(build)) {
       unused = devices === null || devices[runtimeId] === undefined;
     }
-    const size = unsigned(runtime["sizeBytes"]);
+    const size = unsigned(runtime.sizeBytes);
     let modified: number | null = null;
     if (typeof lastUsed === "string") modified = parseIso8601(lastUsed);
     const name = unused
@@ -247,7 +240,7 @@ export function runtimes(s: Scan): Item[] {
     if (typeof lastUsed === "string" && lastUsed.length >= 10) {
       fullDetail = `Last used ${lastUsed.slice(0, 10)}. ${detail}`;
     }
-    const path = runtime["path"];
+    const path = runtime.path;
     out.push(
       item({
         id: `runtime-${identifier}`,
@@ -266,8 +259,7 @@ export function runtimes(s: Scan): Item[] {
   return out;
 }
 
-function platformName(identifier: unknown): string {
-  const full = str(identifier) ?? "";
+function platformName(full: string): string {
   if (full === "com.apple.platform.iphonesimulator") return "iOS";
   if (full === "com.apple.platform.watchsimulator") return "watchOS";
   if (full === "com.apple.platform.appletvsimulator") return "tvOS";

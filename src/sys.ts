@@ -346,5 +346,5 @@ export function join(...parts: string[]): string {
 /** `path` is `base` or lies inside it. */
 export function isWithin(path: string, base: string): boolean {
   if (path === base) return true;
-  return path.length > base.length && path.startsWith(base) && (base.endsWith("/") || path[base.length] === "/");
+  return path.length > base.length && path.startsWith(base) && (base.endsWith("/") || path.startsWith("/", base.length));
 }

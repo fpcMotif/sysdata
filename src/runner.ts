@@ -56,34 +56,34 @@ function runScanSync(env: Env, progress: Progress, only: string | null): Item[] 
   return all;
 }
 
+function post(m: ScanMessage | ReclaimMessage): void { // scriptc-allow SC6107 worker_threads postMessage takes an untyped value
+  parentPort!.postMessage(m);
+}
+
+function startWorker<M>(job: Job, onMessage: (m: M) => void, onStop: (error: Error | null) => void): void { // scriptc-allow SC6107 worker_threads listeners take untyped values
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { workerData: job });
+  w.on("message", onMessage);
+  w.on("error", (e: Error) => onStop(e));
+  w.on("exit", () => onStop(null));
+}
+
 /** The body of a worker thread. */
 export function workerMain(): void {
   const job = workerData as Job;
   if (job.role === "reclaim") {
-    runBatch(job.items, job.options, (event: Event) => {
-      const m: ReclaimMessage = { kind: "event", event };
-      parentPort!.postMessage(m);
-    });
-    const end: ReclaimMessage = { kind: "end" };
-    parentPort!.postMessage(end);
+    runBatch(job.items, job.options, (event: Event) => post({ kind: "event", event }));
+    post({ kind: "end" });
     return;
   }
   const all = runScanSync(
     job.env,
     {
-      onBatch: (items: Item[], finished: number, total: number) => {
-        const m: ScanMessage = { kind: "batch", items, finished, total };
-        parentPort!.postMessage(m);
-      },
-      onCatchAll: () => {
-        const m: ScanMessage = { kind: "catchall" };
-        parentPort!.postMessage(m);
-      },
+      onBatch: (items: Item[], finished: number, total: number) => post({ kind: "batch", items, finished, total }),
+      onCatchAll: () => post({ kind: "catchall" }),
     },
     job.only,
   );
-  const done: ScanMessage = { kind: "done", items: all };
-  parentPort!.postMessage(done);
+  post({ kind: "done", items: all });
 }
 
 /**
@@ -92,23 +92,23 @@ export function workerMain(): void {
  */
 export function reclaim(items: Item[], options: Options, onEvent: (e: Event) => void): Promise<void> {
   return new Promise((resolve) => {
-    const job: Job = { role: "reclaim", items, options };
-    const w = new Worker(new URL("./worker.ts", import.meta.url), { workerData: job });
     let ended = false;
-    w.on("message", (m: ReclaimMessage) => {
-      if (m.kind === "event") onEvent(m.event);
-      else {
-        ended = true;
-        resolve();
-      }
-    });
-    w.on("error", (e: Error) => {
-      onEvent({ kind: "failed", ids: items.map((i) => i.id), message: `The delete stopped: ${e.message}` });
-      if (!ended) resolve();
-    });
-    w.on("exit", () => {
-      if (!ended) resolve();
-    });
+    startWorker(
+      { role: "reclaim", items, options },
+      (m: ReclaimMessage) => {
+        if (m.kind === "event") onEvent(m.event);
+        else {
+          ended = true;
+          resolve();
+        }
+      },
+      (e: Error | null) => {
+        if (e !== null) {
+          onEvent({ kind: "failed", ids: items.map((i) => i.id), message: `The delete stopped: ${e.message}` });
+        }
+        if (!ended) resolve();
+      },
+    );
   });
 }
 
@@ -118,23 +118,21 @@ export async function scan(env: Env, progress: Progress = {}, only: string | nul
     return runScanSync(env, progress, only);
   }
   return new Promise((resolve) => {
-    const job: Job = { role: "scan", env, only };
-    const w = new Worker(new URL("./worker.ts", import.meta.url), { workerData: job });
     let settled = false;
-    w.on("message", (m: ScanMessage) => {
-      if (m.kind === "batch") progress.onBatch?.(m.items, m.finished, m.total);
-      else if (m.kind === "catchall") progress.onCatchAll?.();
-      else {
-        settled = true;
-        resolve(m.items);
-      }
-    });
-    w.on("error", (e: Error) => {
-      console.error(`sysdata: scan failed: ${e.message}`);
-      if (!settled) resolve([]);
-    });
-    w.on("exit", () => {
-      if (!settled) resolve([]);
-    });
+    startWorker(
+      { role: "scan", env, only },
+      (m: ScanMessage) => {
+        if (m.kind === "batch") progress.onBatch?.(m.items, m.finished, m.total);
+        else if (m.kind === "catchall") progress.onCatchAll?.();
+        else {
+          settled = true;
+          resolve(m.items);
+        }
+      },
+      (e: Error | null) => {
+        if (e !== null) console.error(`sysdata: scan failed: ${e.message}`);
+        if (!settled) resolve([]);
+      },
+    );
   });
 }

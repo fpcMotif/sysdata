@@ -140,16 +140,16 @@ function dockerItems(out: Item[], df: string, program: string, reveal: string | 
   for (const line of df.split("\n")) {
     const trimmed = line.replace(/^[ \t\r]+/, "").replace(/[ \t\r]+$/, "");
     if (trimmed.length === 0) continue;
-    let row: unknown;
+    let row: { Type?: string; Reclaimable?: string };
     try {
-      row = JSON.parse(trimmed);
+      row = JSON.parse(trimmed) as { Type?: string; Reclaimable?: string };
     } catch {
       continue;
     }
-    const kind = jsonString(row, "Type");
-    if (kind === null) continue;
-    const reclaimable = jsonString(row, "Reclaimable");
-    if (reclaimable === null) continue;
+    const kind = row.Type;
+    if (kind === undefined) continue;
+    const reclaimable = row.Reclaimable;
+    if (reclaimable === undefined) continue;
     byType.set(kind, (byType.get(kind) ?? 0) + parseDockerSize(reclaimable));
   }
   const kinds: { kind: string; id: string; name: string; detail: string; safety: Safety; args: string[] }[] = [
@@ -201,12 +201,6 @@ function dockerItems(out: Item[], df: string, program: string, reveal: string | 
     }));
   }
   out.sort(bySize);
-}
-
-function jsonString(v: unknown, key: string): string | null {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-  const value = (v as Record<string, unknown>)[key];
-  return typeof value === "string" ? value : null;
 }
 
 // "1.211GB (45%)" → bytes.

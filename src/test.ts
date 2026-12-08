@@ -15,7 +15,7 @@ import * as time from "./time.ts";
 let ran = 0;
 let failed = 0;
 
-function eq(actual: unknown, expected: unknown, label: string): void {
+function eq<T>(actual: T, expected: T, label: string): void {
   ran++;
   if (actual !== expected) {
     failed++;
@@ -394,7 +394,7 @@ function main(): void {
   const open = new Scan({ home: "/Users/x", fullDiskAccess: true, system: false, pathDirs: [], developerDir: null });
   eq(open.isProtected("/Users/x/Documents"), false, "with Full Disk Access, nothing is");
   eq(s.which("ls"), null, "nothing found on an empty path");
-  eq(s.simctl([]), null, "no simctl without developer tools");
+  eq(s.simctl<string[]>([]), null, "no simctl without developer tools");
   eq(s.dirItem("missing", "tools", "M", "d", "/no/such/path-xyz", "safe", { kind: "manual", text: "" }), null, "missing places make no row");
   const stmp2 = sys.makeTempDir()!;
   sys.publishFile(`${stmp2}/f`, "0123456789".repeat(900));

@@ -46,11 +46,9 @@ export class Model {
     const text = sys.readFile(path, 1 << 20);
     if (text === null) return;
     try {
-      const parsed = JSON.parse(text) as { hidden?: unknown; safeToTrash?: unknown };
-      if (Array.isArray(parsed.hidden)) {
-        for (const id of parsed.hidden as unknown[]) if (typeof id === "string") this.hidden.add(id);
-      }
-      if (typeof parsed.safeToTrash === "boolean") this.safeToTrash = parsed.safeToTrash;
+      const parsed = JSON.parse(text) as { hidden?: string[]; safeToTrash?: boolean };
+      for (const id of parsed.hidden ?? []) this.hidden.add(id);
+      if (parsed.safeToTrash !== undefined) this.safeToTrash = parsed.safeToTrash;
     } catch {
       // A corrupt state file costs the hidden list, never the launch.
     }
