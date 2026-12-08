@@ -1,0 +1,18 @@
+{
+  "name": "sysdata",
+  "summary": "The scan, the selection and the delete of System Data Unpacked.",
+  "functions": [
+    {"name": "sysdata.panel", "parameters": [], "optional": 0, "kind": "source", "access": "app", "summary": "The scan state and the listed rows, republished on every change."},
+    {"name": "sysdata.scan", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Starts a scan unless one is running."},
+    {"name": "sysdata.toggle", "parameters": ["id"], "optional": 0, "kind": "action", "access": "app", "summary": "Ticks or unticks one item; shift extends from the last tick."},
+    {"name": "sysdata.toggleCategory", "parameters": ["id"], "optional": 0, "kind": "action", "access": "app", "summary": "Ticks or unticks every selectable item of a category."},
+    {"name": "sysdata.fold", "parameters": ["id"], "optional": 0, "kind": "action", "access": "app", "summary": "Folds a category shut or opens it."},
+    {"name": "sysdata.filter", "parameters": ["text"], "optional": 0, "kind": "action", "access": "app", "summary": "Narrows the list to items that match the text."},
+    {"name": "sysdata.deselect", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Unticks the selection. It deletes nothing."},
+    {"name": "sysdata.delete", "parameters": [], "optional": 0, "kind": "async", "access": "app", "summary": "Asks for the Mac's check when set, then deletes the selection. Returns false when the check was cancelled."},
+    {"name": "sysdata.dismiss", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Clears the notice and the error."},
+    {"name": "sysdata.openAccessSettings", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Opens the Full Disk Access pane of System Settings."},
+    {"name": "sysdata.openWindow", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Opens the app window with history, projects and settings."},
+    {"name": "sysdata.quit", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Quits the app."}
+  ]
+}

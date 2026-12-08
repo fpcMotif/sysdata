@@ -74,7 +74,7 @@ struct MenuView: View {
         pendingItems.contains { $0.action.needsAdministrator }
     }
 
-    private static let fullDiskAccessPane = URL(
+    static let fullDiskAccessPane = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
     )!
 
@@ -772,7 +772,7 @@ struct MenuView: View {
                     item,
                     selected: isSelected,
                     extendingRange: NSEvent.modifierFlags.contains(.shift),
-                    selectableItems: rangeSelectableItems
+                    selectableItems: model.rangeSelectableItems
                 )
             },
             onDelete: { pendingDeletion = item },
@@ -853,13 +853,6 @@ struct MenuView: View {
                 .foregroundStyle(isUnmeasurable ? .secondary : .primary)
                 .contentTransition(.numericText(value: Double(total)))
         }
-    }
-
-    private var rangeSelectableItems: [StorageItem] {
-        model.categories
-            .filter { !model.collapsedCategories.contains($0.category) }
-            .flatMap { $0.items }
-            .filter { !$0.action.isManual }
     }
 
     /// Turns a notification-backed preference on only if macOS grants

@@ -1,0 +1,176 @@
+title "System Data"
+meta width = 460
+meta height = 640
+import sysdata
+
+state panel = [
+    "scanning": false, "scanned": false, "access": true, "progress": 0.0, "total": "", "hasItems": false, "status": "",
+    "safe": 0.0, "review": 0.0, "manual": 0.0, "safeText": "", "reviewText": "", "manualText": "", "filtering": false,
+    "rows": [], "selectedCount": 0, "selectedSize": "", "deleteTitle": "", "confirmTitle": "", "confirmText": "",
+    "busy": false, "notice": "", "failed": false, "reclaimed": ""
+] from sysdata.panel()
+state query = ""
+state confirming = false
+state deleting = false
+
+func tone(safety) = safety == "safe" ? .green : safety == "review" ? .orange : .secondary
+func ask() { if panel.selectedCount > 0 && !panel.busy { withAnimation(0.2) { confirming = true } } }
+func close() { if !deleting { withAnimation(0.2) { confirming = false } } }
+
+on key(name, modifiers) {
+    if name == "escape" && confirming { close() }
+}
+
+component Check(on, enabled = true) {
+    Image(on ? "checkmark.square.fill" : "square").color(on ? .accent : .secondary).opacity(enabled ? 1 : 0.35).frame(width: 15, height: 15)
+}
+
+component Notice(icon, tint, text) {
+    HStack(spacing: 8, alignment: .top) {
+        Image(icon).color(tint).frame(width: 14, height: 14)
+        Text(text).font(.caption).lineLimit(6).grow()
+        content
+    }.padding(h: 10, v: 8).fillWidth().background(tint, opacity: 0.1).cornerRadius(10)
+}
+
+ZStack {
+    VStack(spacing: 0) {
+        VStack(spacing: 2, alignment: .leading) {
+            HStack(spacing: 8) {
+                Image("internaldrive").color(.accent).frame(width: 22, height: 22)
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(l10n("System Data")).font(.headline).id("title")
+                    if panel.hasItems { Text(panel.total).font(.caption).monospaced().color(.secondary).counter().id("total") }
+                }
+                Spacer()
+                Button(panel.scanning ? "\(round(panel.progress * 100))%" : l10n("Rescan")) { sysdata.scan() }
+                    .disabled(panel.scanning).background(.surface).color(.text).cornerRadius(8).id("scan")
+                Image("macwindow").color(.secondary).frame(width: 16, height: 16).frame(width: 28, height: 28)
+                    .cornerRadius(6).hoverColor(.surface).onTap { sysdata.openWindow() }.accessibilityLabel(l10n("Open in a window")).id("open-window")
+            }
+            if panel.status != "" { Text(panel.status).font(.caption).color(.secondary).lineLimit(2).id("status") }
+        }.padding(h: 14, v: 10)
+
+        if panel.hasItems || panel.filtering {
+            SearchField(l10n("Filter"), text: $query).onChange { sysdata.filter(newValue) }
+                .frame(height: 28).fillWidth().background(.surface).cornerRadius(14).margin(h: 14, bottom: 8).id("filter")
+        }
+        Rect().fill(.separator).frame(height: 1).fillWidth()
+
+        if !panel.access {
+            Notice(icon: "lock.shield.fill", tint: .orange, text: l10n("Grant Full Disk Access once")) {
+                Button(l10n("Open Settings")) { sysdata.openAccessSettings() }.font(.caption).id("open-settings")
+            }.margin(h: 14, top: 8).id("access")
+        }
+        if panel.notice != "" {
+            Notice(icon: panel.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", tint: panel.failed ? .orange : .green, text: panel.notice) {
+                Image("xmark").color(.secondary).frame(width: 10, height: 10).frame(width: 18, height: 18).onTap { sysdata.dismiss() }.id("dismiss")
+            }.margin(h: 14, top: 8).id("notice")
+        }
+
+        if count(panel.rows) == 0 && panel.filtering {
+            VStack(spacing: 8) {
+                Spacer()
+                Image("magnifyingglass").color(.secondary).frame(width: 26, height: 26)
+                Text(l10n("No item matches")).color(.secondary)
+                Button(l10n("Clear")) { query = ""; sysdata.filter("") }.id("clear-filter")
+                Spacer()
+            }.fillWidth().grow().id("no-match")
+        } else if !panel.hasItems {
+            VStack(spacing: 8) {
+                Spacer()
+                Image(panel.scanning ? "hourglass" : "checkmark.circle").color(.secondary).frame(width: 26, height: 26)
+                Text(panel.scanning ? l10n("Measuring…") : l10n("Nothing to reclaim")).color(.secondary)
+                Spacer()
+            }.fillWidth().grow().id("empty")
+        } else {
+            VStack(spacing: 6, alignment: .leading) {
+                HStack(spacing: 0) {
+                    Rect().fill(.green).frame(width: 432 * panel.safe, height: 8)
+                    Rect().fill(.orange).frame(width: 432 * panel.review, height: 8)
+                    Rect().fill(.secondary).frame(width: 432 * panel.manual, height: 8)
+                    Spacer()
+                }.frame(width: 432, height: 8).background(.surface).cornerRadius(4).id("atlas")
+                HStack(spacing: 12) {
+                    HStack(spacing: 4) { Circle().fill(.green).frame(width: 7, height: 7); Text("\(l10n("Safe")) \(panel.safeText)").font(.caption).monospaced() }
+                    HStack(spacing: 4) { Circle().fill(.orange).frame(width: 7, height: 7); Text("\(l10n("Review")) \(panel.reviewText)").font(.caption).monospaced() }
+                    HStack(spacing: 4) { Circle().fill(.secondary).frame(width: 7, height: 7); Text("\(l10n("Manual")) \(panel.manualText)").font(.caption).monospaced() }
+                    Spacer()
+                }.id("legend")
+            }.padding(h: 14, top: 10, bottom: 6)
+
+            ScrollView {
+                List(spacing: 0) {
+                    for r in panel.rows key r.key {
+                        if r.kind == "category" {
+                            HStack(spacing: 8) {
+                                Image("chevron.right").color(.secondary).frame(width: 8, height: 10).rotation(r.open ? 90 : 0).animation(0.15)
+                                    .frame(width: 18, height: 22).onTap { sysdata.fold(r.id) }.id("fold-\(r.id)")
+                                Check(on: r.checked, enabled: r.selectable).onTap { if r.selectable { sysdata.toggleCategory(r.id) } }.id("check-\(r.key)")
+                                Text(r.title).font(.callout, weight: .semibold).lineLimit(1)
+                                Spacer()
+                                Text(r.size).font(.callout, weight: .semibold).monospaced()
+                            }.padding(h: 8).frame(height: 32).fillWidth().background(.surface).cornerRadius(8).margin(top: 6).id("row-\(r.key)")
+                        } else {
+                            HStack(spacing: 8, alignment: .top) {
+                                Rect().fill(.clear).frame(width: 18, height: 1)
+                                Check(on: r.checked, enabled: r.selectable && !r.busy).onTap { if r.selectable && !r.busy { sysdata.toggle(r.id) } }.id("check-\(r.key)")
+                                VStack(spacing: 2, alignment: .leading) {
+                                    HStack(spacing: 6) {
+                                        Text(r.title).font(.callout).lineLimit(1)
+                                        Text(r.badge).font(size: 10, weight: .semibold).color(tone(r.safety)).padding(h: 5, v: 1).background(tone(r.safety), opacity: 0.14).cornerRadius(4)
+                                        if r.idle != "" { Text(r.idle).font(size: 10).color(.secondary) }
+                                    }
+                                    if r.detail != "" { Text(r.detail).font(.caption).color(.secondary).lineLimit(2) }
+                                }.grow()
+                                Text(r.busy ? "…" : r.size).font(.callout).monospaced().color(r.size == "—" ? .secondary : .text)
+                            }.padding(h: 8, v: 6).fillWidth().background(r.checked ? .accent : .clear, opacity: 0.08).cornerRadius(6)
+                                .onTap { if r.selectable && !r.busy { sysdata.toggle(r.id) } }.id("row-\(r.key)")
+                        }
+                    }
+                }.padding(h: 10, bottom: 8)
+            }.grow().id("list")
+        }
+
+        Rect().fill(.separator).frame(height: 1).fillWidth()
+        if panel.selectedCount > 0 {
+            HStack(spacing: 10) {
+                Text(panel.selectedSize).font(size: 17, weight: .bold).monospaced().id("selected-size")
+                Spacer()
+                Button(l10n("Deselect")) { sysdata.deselect() }.background(.surface).color(.text).cornerRadius(8).id("deselect")
+                Button(panel.deleteTitle) { ask() }.disabled(panel.busy).background(.red).color(.white).cornerRadius(8).id("delete")
+            }.padding(h: 14, v: 10).background(.red, opacity: 0.08).id("tray")
+        } else {
+            HStack(spacing: 10) {
+                if panel.reclaimed != "" { Text(panel.reclaimed).font(.caption).color(.green).id("reclaimed") }
+                Spacer()
+                Button(l10n("Quit")) { sysdata.quit() }.font(.caption).background(.surface).color(.text).cornerRadius(8).id("quit")
+            }.padding(h: 14, v: 10)
+        }
+    }.fillWidth().fillHeight().background(.background)
+
+    if confirming {
+        ZStack(alignment: .bottom) {
+            Rect().fill(.black, opacity: 0.4).fillWidth().fillHeight().onTap { close() }.id("scrim")
+            VStack(spacing: 12, alignment: .leading) {
+                Text(panel.confirmTitle).font(.headline).id("confirm-title")
+                Text(panel.confirmText).font(.callout).color(.secondary).lineLimit(8).id("confirm-text")
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(l10n("Cancel")) { close() }.disabled(deleting).background(.surface).color(.text).cornerRadius(8).id("cancel")
+                    Button(panel.deleteTitle) {
+                        deleting = true
+                        try {
+                            let done = await sysdata.delete()
+                            deleting = false
+                            if done { withAnimation(0.2) { confirming = false } }
+                        } catch err {
+                            deleting = false
+                        }
+                    }.disabled(deleting).background(.red).color(.white).cornerRadius(8).id("confirm")
+                }
+            }.padding(16).fillWidth().background(.card).cornerRadius(14).border(.separator, 0.5)
+                .shadow(color: .black, radius: 20, y: 8, opacity: 0.2).margin(12).transition(.pop).id("dialog")
+        }.fillWidth().fillHeight().transition(.fade).id("confirm-layer")
+    }
+}.fillWidth().fillHeight()

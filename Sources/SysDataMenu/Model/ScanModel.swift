@@ -480,6 +480,13 @@ final class ScanModel {
         return selectedItems.filter { !onScreenIDs.contains($0.id) }.count
     }
 
+    var rangeSelectableItems: [StorageItem] {
+        categories
+            .filter { !collapsedCategories.contains($0.category) }
+            .flatMap { $0.items }
+            .filter { !$0.action.isManual }
+    }
+
     func clearSelection() {
         spacePlan = nil
         selectedIDs = []

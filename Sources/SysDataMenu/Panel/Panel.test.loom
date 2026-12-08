@@ -1,0 +1,95 @@
+test "the list shows categories with their items, and a folded category hides them" {
+    expect(element("row-c:xcode").exists && element("row-i:derived").exists && element("row-i:archives").exists)
+    expect(element("row-c:docker").exists && contains(element("row-c:docker").text, "6 GB"))
+    expect(contains(element("row-i:archives").text, "3 months idle"))
+    tap("fold-docker")
+    expectCall("sysdata.fold", args: ["docker"])
+}
+
+test "ticking a row and a category reaches the host" {
+    tap("row-i:derived")
+    expectCall("sysdata.toggle", args: ["derived"])
+    tap("check-c:xcode")
+    expectCall("sysdata.toggleCategory", args: ["xcode"])
+}
+
+test "manual rows and unmeasurable categories cannot be ticked" {
+    tap("row-i:snap")
+    tap("check-c:snapshots")
+    expectCall("sysdata.toggle", count: 0)
+    expectCall("sysdata.toggleCategory", count: 0)
+}
+
+test "the tray shows only with a selection" {
+    expect(!element("tray").exists && element("quit").exists)
+    tap("scan")
+    expectCall("sysdata.scan")
+}
+
+test "delete asks first, and cancel deletes nothing" {
+    scenario("selected")
+    expect(element("tray").exists && contains(element("selected-size").text, "9.4 GB"))
+    tap("delete")
+    expect(element("dialog").exists && element("confirm-title").text == "Delete 2 items?")
+    expect(contains(element("confirm-text").text, "Archives"))
+    tap("cancel")
+    expect(!element("dialog").exists)
+    expectCall("sysdata.delete", count: 0)
+}
+
+test "escape and the scrim close the confirmation" {
+    scenario("selected")
+    tap("delete")
+    key("escape")
+    expect(!element("dialog").exists)
+    tap("delete")
+    tap("scrim")
+    expect(!element("dialog").exists)
+    expectCall("sysdata.delete", count: 0)
+}
+
+test "a confirmed delete closes the card once the host answers" {
+    scenario("confirmed")
+    tap("delete")
+    tap("confirm")
+    expectCall("sysdata.delete")
+    advance(60)
+    expect(!state("deleting") && !element("dialog").exists)
+}
+
+test "a cancelled check keeps the card open" {
+    scenario("cancelled")
+    tap("delete")
+    tap("confirm")
+    advance(60)
+    expect(!state("deleting") && element("dialog").exists)
+}
+
+test "deselect unticks through the host" {
+    scenario("selected")
+    tap("deselect")
+    expectCall("sysdata.deselect")
+}
+
+test "the filter reaches the host, and an empty result offers to clear it" {
+    type("filter", "xc")
+    expectCall("sysdata.filter", args: ["xc"])
+}
+
+test "no match shows its empty state and the notice can be dismissed" {
+    scenario("no-match")
+    expect(element("no-match").exists && !element("list").exists)
+    expect(contains(element("reclaimed").text, "2 GB"))
+    tap("clear-filter")
+    expectCall("sysdata.filter", args: [""])
+    tap("dismiss")
+    expectCall("sysdata.dismiss")
+}
+
+test "a scan in progress shows its count and the access notice" {
+    scenario("scanning")
+    expect(element("scan").disabled && element("scan").text == "40%")
+    expect(element("empty").exists && element("access").exists)
+    tap("open-settings")
+    expectCall("sysdata.openAccessSettings")
+}
