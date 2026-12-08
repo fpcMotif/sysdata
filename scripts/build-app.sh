@@ -14,7 +14,7 @@ bundle="$root/build/$app_name.app"
 archive="$root/build/$name-$version.zip"
 
 # Keep in step with Package.swift's platforms.
-minimum_macos="14.0"
+minimum_macos="15.0"
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
 
 "$root/scripts/compile-strings.sh"

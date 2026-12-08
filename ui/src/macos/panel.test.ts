@@ -1,4 +1,4 @@
-import { Story } from "@effect/ui/testing"
+import { Story } from "effect/ui/testing"
 import { expect, test } from "bun:test"
 import type { Snapshot } from "../snapshot"
 import { PlanClean, Scan } from "./helper"

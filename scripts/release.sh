@@ -89,7 +89,7 @@ notes=$(mktemp)
   echo '```bash'
   echo "brew install --cask $tap_repo/$cask" | sed 's|/homebrew-tap/|/tap/|'
   echo '```'
-  echo "or open \`SysDataMenu-$version.dmg\` and drag the app to Applications. The zip is the same app for anyone scripting the download. Signed and notarized. Requires macOS 14 or later."
+  echo "or open \`SysDataMenu-$version.dmg\` and drag the app to Applications. The zip is the same app for anyone scripting the download. Signed and notarized. Requires macOS 15 or later."
 } > "$notes"
 
 # Commit, tag, push, publish.

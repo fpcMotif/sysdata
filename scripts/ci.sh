@@ -84,10 +84,10 @@ build_versions=$(vtool -show-build "$app/Contents/MacOS/SysDataMenu")
 if printf '%s\n' "$build_versions" | awk '$1 == "sdk" && $2 != "'"$expected_sdk"'" { bad = 1 } END { exit !bad }'; then
   echo "binary does not record SDK $expected_sdk:" >&2; printf '%s\n' "$build_versions" >&2; exit 1
 fi
-if printf '%s\n' "$build_versions" | awk '$1 == "minos" && $2 != "14.0" { bad = 1 } END { exit !bad }'; then
-  echo "binary no longer runs on macOS 14:" >&2; printf '%s\n' "$build_versions" >&2; exit 1
+if printf '%s\n' "$build_versions" | awk '$1 == "minos" && $2 != "15.0" { bad = 1 } END { exit !bad }'; then
+  echo "binary no longer runs on macOS 15:" >&2; printf '%s\n' "$build_versions" >&2; exit 1
 fi
-echo "sdk $expected_sdk, minos 14.0"
+echo "sdk $expected_sdk, minos 15.0"
 
 step "Check the compiled strings are up to date"
 # compile-strings.sh regenerates the .strings tables from the catalogue; a

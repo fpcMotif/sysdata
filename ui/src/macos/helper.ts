@@ -1,4 +1,4 @@
-import { Command } from "@effect/ui"
+import { Command } from "effect/ui"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { Snapshot } from "../snapshot"
