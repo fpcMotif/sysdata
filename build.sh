@@ -16,4 +16,4 @@ if [ -z "${SKIP_NATIVE:-}" ] || [ ! -f build/libsysdata.a ]; then
   rm -f build/libsysdata.a
   ar rcs build/libsysdata.a build/core.o build/mac.o
 fi
-bunx scriptc build "$entry" --ffi ffi.json --strip --no-keep-llvm -o "$output"
+bunx scriptc build "$entry" --ffi ffi.json --strict --strip --no-keep-llvm -o "$output"
