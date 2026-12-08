@@ -72,13 +72,16 @@ impl Probe for VirtualMachineProbe {
             .collect();
         sorted_by_size(support::items(machines, |(machine, product)| {
             support::directory_item(
-                format!("vm-{}", machine.display()),
-                Category::Vms,
-                format!("{product}: {}", file_stem(&machine)),
-                "A whole virtual machine, including everything installed inside it.",
+                StorageItem::new(
+                    format!("vm-{}", machine.display()),
+                    Category::Vms,
+                    format!("{product}: {}", file_stem(&machine)),
+                    "A whole virtual machine, including everything installed inside it.",
+                    None,
+                    Safety::Review,
+                    ReclaimAction::RemovePaths(vec![machine.clone()]),
+                ),
                 &machine,
-                Safety::Review,
-                ReclaimAction::RemovePaths(vec![machine.clone()]),
                 50 * MEGABYTE,
             )
         }))
@@ -239,13 +242,16 @@ impl Probe for AppCacheProbe {
         let mut found = support::items(Self::ENTRIES.iter().collect(), |entry| {
             let path = disk::home_path(entry.path);
             support::directory_item(
-                format!("cache-{}", entry.id),
-                Category::Apps,
-                entry.name,
-                entry.detail,
+                StorageItem::new(
+                    format!("cache-{}", entry.id),
+                    Category::Apps,
+                    entry.name,
+                    entry.detail,
+                    None,
+                    entry.safety,
+                    ReclaimAction::EmptyDirectories(vec![path.clone()]),
+                ),
                 &path,
-                entry.safety,
-                ReclaimAction::EmptyDirectories(vec![path.clone()]),
                 20 * MEGABYTE,
             )
         });
@@ -284,13 +290,16 @@ impl Probe for SoundLibraryProbe {
         let root = self.root.clone().unwrap_or_else(|| PathBuf::from("/Library"));
         sorted_by_size(support::items(Self::ENTRIES.to_vec(), |(id, name, relative)| {
             support::directory_item(
-                format!("sound-{id}"),
-                Category::Apps,
-                name,
-                "Instruments and loops downloaded by Logic Pro and GarageBand, shared by both.",
+                StorageItem::new(
+                    format!("sound-{id}"),
+                    Category::Apps,
+                    name,
+                    "Instruments and loops downloaded by Logic Pro and GarageBand, shared by both.",
+                    None,
+                    Safety::Manual,
+                    ReclaimAction::Manual(Self::INSTRUCTIONS.to_string()),
+                ),
                 &root.join(relative),
-                Safety::Manual,
-                ReclaimAction::Manual(Self::INSTRUCTIONS.to_string()),
                 100 * MEGABYTE,
             )
         }))
@@ -315,15 +324,18 @@ impl Probe for ChatAppProbe {
             self.group_containers.clone().unwrap_or_else(|| disk::home_path("Library/Group Containers"));
         support::items(Self::CONTAINERS.to_vec(), |(folder, app)| {
             support::directory_item(
-                format!("chat-{folder}"),
-                Category::Apps,
-                format!("{app} chats and media"),
-                format!("Messages and every photo, video and document received in {app}."),
+                StorageItem::new(
+                    format!("chat-{folder}"),
+                    Category::Apps,
+                    format!("{app} chats and media"),
+                    format!("Messages and every photo, video and document received in {app}."),
+                    None,
+                    Safety::Manual,
+                    ReclaimAction::Manual(format!(
+                        "Remove large chats or media from inside {app}. Deleting this folder signs you out and loses any chat that is not backed up."
+                    )),
+                ),
                 &group_containers.join(folder),
-                Safety::Manual,
-                ReclaimAction::Manual(format!(
-                    "Remove large chats or media from inside {app}. Deleting this folder signs you out and loses any chat that is not backed up."
-                )),
                 100 * MEGABYTE,
             )
         })

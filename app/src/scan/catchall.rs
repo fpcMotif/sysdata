@@ -129,13 +129,16 @@ impl Probe for DeveloperToolProbe {
                 None => ReclaimAction::RemovePaths(vec![path.clone()]),
             };
             support::directory_item(
-                format!("tool-{}", entry.path),
-                entry.category,
-                entry.name,
-                entry.detail,
+                StorageItem::new(
+                    format!("tool-{}", entry.path),
+                    entry.category,
+                    entry.name,
+                    entry.detail,
+                    None,
+                    entry.safety,
+                    action,
+                ),
                 &path,
-                entry.safety,
-                action,
                 KNOWN_MINIMUM,
             )
         });
@@ -150,13 +153,16 @@ impl Probe for DeveloperToolProbe {
         found.extend(support::items(hidden, |folder| {
             let name = file_name(&folder);
             support::directory_item(
-                format!("tool-hidden-{name}"),
-                Category::Tools,
-                format!("Hidden folder {name}"),
-                "Not recognised by this app. Usually a tool's data or cache; check what created it.",
+                StorageItem::new(
+                    format!("tool-hidden-{name}"),
+                    Category::Tools,
+                    format!("Hidden folder {name}"),
+                    "Not recognised by this app. Usually a tool's data or cache; check what created it.",
+                    None,
+                    Safety::Review,
+                    ReclaimAction::RemovePaths(vec![folder.clone()]),
+                ),
                 &folder,
-                Safety::Review,
-                ReclaimAction::RemovePaths(vec![folder.clone()]),
                 TOOL_THRESHOLD,
             )
         }));
@@ -168,13 +174,16 @@ impl Probe for DeveloperToolProbe {
         found.extend(support::items(caches, |folder| {
             let name = file_name(&folder);
             support::directory_item(
-                format!("tool-cache-{name}"),
-                Category::Tools,
-                format!("Cache: {name}"),
-                "~/.cache entry. Usually a cache, but some tools keep downloaded models or their own data here.",
+                StorageItem::new(
+                    format!("tool-cache-{name}"),
+                    Category::Tools,
+                    format!("Cache: {name}"),
+                    "~/.cache entry. Usually a cache, but some tools keep downloaded models or their own data here.",
+                    None,
+                    Safety::Review,
+                    ReclaimAction::RemovePaths(vec![folder.clone()]),
+                ),
                 &folder,
-                Safety::Review,
-                ReclaimAction::RemovePaths(vec![folder.clone()]),
                 TOOL_THRESHOLD,
             )
         }));

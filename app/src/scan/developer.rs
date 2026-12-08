@@ -102,15 +102,18 @@ impl Probe for SimulatorProbe {
             let shared = scope.spawn(|| disk::exists(&shared_dyld).then(|| disk::allocated(&shared_dyld, None)));
             let system = scope.spawn(|| {
                 support::directory_item(
-                    "sim-system-dyld",
-                    Category::Simulators,
-                    "System dyld cache",
-                    "One shared cache per installed runtime, built by CoreSimulator. Protected by macOS: it goes away with its runtime, not on its own.",
-                    &system_dyld,
-                    Safety::Manual,
-                    ReclaimAction::Manual(
-                        "Delete the runtime it belongs to (Simulator runtimes above), or:\nxcrun simctl runtime delete <UUID>\nThe cache is rebuilt when the runtime is installed again.".to_owned(),
+                    StorageItem::new(
+                        "sim-system-dyld",
+                        Category::Simulators,
+                        "System dyld cache",
+                        "One shared cache per installed runtime, built by CoreSimulator. Protected by macOS: it goes away with its runtime, not on its own.",
+                        None,
+                        Safety::Manual,
+                        ReclaimAction::Manual(
+                            "Delete the runtime it belongs to (Simulator runtimes above), or:\nxcrun simctl runtime delete <UUID>\nThe cache is rebuilt when the runtime is installed again.".to_owned(),
+                        ),
                     ),
+                    &system_dyld,
                     50 * MEGABYTE,
                 )
             });
@@ -474,17 +477,20 @@ impl XcodeProbe {
             let project_name = project.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             let place = disk::abbreviated(&project);
             let mut measured = support::directory_item(
-                format!("xcode-deriveddata-{entry_name}"),
-                Category::Xcode,
-                format!("DerivedData: {project_name}"),
-                if exists {
-                    format!("{place}. {detail}")
-                } else {
-                    format!("{place}, which no longer exists. Nothing will rebuild this.")
-                },
+                StorageItem::new(
+                    format!("xcode-deriveddata-{entry_name}"),
+                    Category::Xcode,
+                    format!("DerivedData: {project_name}"),
+                    if exists {
+                        format!("{place}. {detail}")
+                    } else {
+                        format!("{place}, which no longer exists. Nothing will rebuild this.")
+                    },
+                    None,
+                    Safety::Safe,
+                    ReclaimAction::RemovePaths(vec![entry.clone()]),
+                ),
                 &entry,
-                Safety::Safe,
-                ReclaimAction::RemovePaths(vec![entry.clone()]),
                 MEGABYTE,
             )?;
             let activity = if exists { last_activity(&project, 20_000) } else { None };
@@ -546,7 +552,19 @@ impl XcodeProbe {
         ));
         support::items(folders, |(id, name, detail, path, safety, minimum)| {
             let action = ReclaimAction::EmptyDirectories(vec![path.clone()]);
-            support::directory_item(id, Category::Xcode, name, detail, &path, safety, action, minimum)
+            support::directory_item(
+                StorageItem::new(
+                    id,
+                    Category::Xcode,
+                    name,
+                    detail,
+                    None,
+                    safety,
+                    action,
+                ),
+                &path,
+                minimum,
+            )
         })
     }
 
@@ -569,13 +587,16 @@ impl XcodeProbe {
         support::items(apps, |app| {
             let name = app.file_name()?.to_string_lossy().into_owned();
             support::directory_item(
-                format!("xcode-app-{name}"),
-                Category::Xcode,
-                format!("Inactive {name}"),
-                format!("Not the selected developer directory ({active})."),
+                StorageItem::new(
+                    format!("xcode-app-{name}"),
+                    Category::Xcode,
+                    format!("Inactive {name}"),
+                    format!("Not the selected developer directory ({active})."),
+                    None,
+                    Safety::Review,
+                    ReclaimAction::RemovePaths(vec![app.clone()]),
+                ),
                 &app,
-                Safety::Review,
-                ReclaimAction::RemovePaths(vec![app.clone()]),
                 1,
             )
         })

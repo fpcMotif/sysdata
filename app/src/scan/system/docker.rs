@@ -26,15 +26,18 @@ impl Probe for DockerProbe {
                 return Vec::new();
             }
             return support::directory_item(
-                "docker-vm",
-                Category::Docker,
-                "Docker disk image",
-                "Docker is not running, so it cannot be pruned right now.",
-                &vms,
-                Safety::Manual,
-                ReclaimAction::Manual(
-                    "Start Docker Desktop, then:\ndocker system prune -f\ndocker builder prune -f".to_owned(),
+                StorageItem::new(
+                    "docker-vm",
+                    Category::Docker,
+                    "Docker disk image",
+                    "Docker is not running, so it cannot be pruned right now.",
+                    None,
+                    Safety::Manual,
+                    ReclaimAction::Manual(
+                        "Start Docker Desktop, then:\ndocker system prune -f\ndocker builder prune -f".to_owned(),
+                    ),
                 ),
+                &vms,
                 100 * MEGABYTE,
             )
             .into_iter()
