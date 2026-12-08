@@ -6,11 +6,14 @@
   "scripts": {
     "check": "bun check",
     "bundle": "bun build src/panel.ts --target=browser --format=iife --conditions=production --minify --outfile=../Sources/SysDataMenu/Resources/panel.js",
+    "macos": "bun run src/macos/main.ts",
     "devtools": "effect-ui-devtools",
     "devtools:dispatch": "effect-ui-devtools --dispatch"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@82a1750",
+    "@nativescript/macos-node-api": "0.5.0-beta.0",
+    "@nstudio/nativescript-effect-ui": "0.1.6",
     "effect": "4.1.7",
     "effect-swiftui": "github:tanvesh01/effect-swiftui#1754f3c0efbf252e3077d73bd05431482bfc1a65"
   },
