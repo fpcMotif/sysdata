@@ -6,6 +6,8 @@
       "name": "sysdata-ui",
       "dependencies": {
         "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@82a1750",
+        "@nativescript/macos-node-api": "0.5.0-beta.0",
+        "@nstudio/nativescript-effect-ui": "0.1.6",
         "effect": "4.1.7",
         "effect-swiftui": "github:tanvesh01/effect-swiftui#1754f3c0efbf252e3077d73bd05431482bfc1a65",
       },
@@ -22,6 +24,10 @@
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@82a1750",
   },
   "packages": {
+    "@csstools/selector-resolve-nested": ["@csstools/selector-resolve-nested@3.1.0", "", { "peerDependencies": { "postcss-selector-parser": "^7.0.0" } }, "sha512-mf1LEW0tJLKfWyvn5KdDrhpxHyuxpbNwTIwOYLIvsTffeyOf85j5oIzfG0yosxDgx/sswlqBnESYUcQH0vgZ0g=="],
+
+    "@csstools/selector-specificity": ["@csstools/selector-specificity@5.0.0", "", { "peerDependencies": { "postcss-selector-parser": "^7.0.0" } }, "sha512-PCqQV3c4CoVm3kdPhyeZ07VmBRdH2EpMFA/pd9OASpOEC3aXNGoqPDAZ80D0cLpMBxnmk0+yNhGsEx31hq7Gtw=="],
+
     "@effect/platform-node": ["@effect/platform-node@4.1.7", "", { "dependencies": { "@effect/platform-node-shared": "4.1.7", "undici": "^8.13.1" }, "peerDependencies": { "effect": "^4.1.7", "redis": ">=5.1.0 <7.0.0" } }, "sha512-+hWmfkd5QtfeDKdCnyf+Vs/XK6lnNCfwXWMXWb6YOAyhAQC6qBvHNR5Tx6Lkk8l33eL8xAalHexXF64jL8ABiQ=="],
 
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.1.7", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.0" }, "peerDependencies": { "effect": "^4.1.7" } }, "sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw=="],
@@ -31,6 +37,12 @@
     "@effect/ui-devtools": ["@effect/ui-devtools@https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@82a1750", { "peerDependencies": { "@effect/platform-node": "^4.1.4", "@effect/ui": "^0.0.0", "@effect/ui-kit": "^0.0.0", "effect": "^4.1.4" }, "optionalPeers": ["@effect/platform-node"], "bin": { "effect-ui-devtools": "./dist/node/internal/bin.js" } }, "sha512-z8sH3EqzSnagr8yJXXnDRNzVM0gbTyXVodpYYXjX7woYzPhNekQKt1STuykkc/izWqrgvzkmrGhFm26x5ApZZg=="],
 
     "@effect/ui-kit": ["@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@82a1750", { "peerDependencies": { "@effect/ui": "^0.0.0", "effect": "^4.1.6" } }, "sha512-VVvuYCZqooBrK40cgmaDNSICkQQ7bvYok9nyzoWT+bXoquU/yXD1GUmeDhnyip6cobhxiQzF7jhH8l1ka3Rreg=="],
+
+    "@nativescript/macos-node-api": ["@nativescript/macos-node-api@0.5.0-beta.0", "", { "dependencies": { "@nativescript/objc-node-api": "^1.0.0-alpha.7" } }, "sha512-feYWtaGO50IfEkqoqWhpsxs2ZvoBCWg5yRKoYjCgPXHWQ/W1Sjb7ack7opq7A4sxv5Z1h1Qfr/Q1UyYIUmg6Kg=="],
+
+    "@nativescript/objc-node-api": ["@nativescript/objc-node-api@1.0.0-alpha.7", "", {}, "sha512-HCkKX46wmc/Oe+Td958HeRmlqKCKmzeeIm0Kofb8aU+6WqjslLK8xGj6HLQT1SyzLWNQdr3dYp7PLFixMjBymw=="],
+
+    "@nstudio/nativescript-effect-ui": ["@nstudio/nativescript-effect-ui@0.1.6", "", { "dependencies": { "postcss-nesting": "^13.0.2" }, "peerDependencies": { "@effect/ui": "*", "@nativescript/core": "^9.1.0", "@nativescript/linux": "^0.1.0-alpha.0", "@nativescript/linux-napi": "^0.1.0-alpha.0", "@nativescript/macos-node-api": "^0.4.0 || ^0.5.0-beta.0", "@nativescript/tailwind": "^4.0.10", "@nativescript/windows": "^0.1.0-alpha.1 || ^1.0.0-beta.0", "@nativescript/windows-napi": "^1.0.0-beta.0", "@tailwindcss/postcss": "^4.0.0", "@triniwiz/nativescript-masonkit": "^1.0.0-beta.133", "effect": "^4.0.0", "postcss": "^8.4.0" }, "optionalPeers": ["@nativescript/core", "@nativescript/linux", "@nativescript/linux-napi", "@nativescript/macos-node-api", "@nativescript/tailwind", "@nativescript/windows", "@nativescript/windows-napi", "@tailwindcss/postcss", "@triniwiz/nativescript-masonkit", "postcss"] }, "sha512-9Wxf7D8s3Ya5r+2AOowxPZxzTsFSvZaqHqVx8gyPWdJdfbYS7THAcalYr8Hi4AAQnm+Q3U8FCFAZmKEuJCOJlw=="],
 
     "@redis/bloom": ["@redis/bloom@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-haBv1OKeJoKxoAxwKEHPDKdoZaLIuWAKNr4VFRF2C3Rjjn7Ese5fijEW6295rMBIyddZfuIOcvH1aZ/yKzy8vQ=="],
 
@@ -94,7 +106,19 @@
 
     "effect-swiftui": ["effect-swiftui@github:tanvesh01/effect-swiftui#1754f3c", { "dependencies": { "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@82a1750", "text-encoding-utf-8": "1.0.2" }, "peerDependencies": { "effect": "^4.1.7" } }, "tanvesh01-effect-swiftui-1754f3c", "sha512-S3V7RchQgOu3zW88L/qyRiO3TWWekkrdHTWI0T4IaHUXoalfPo8fmr1YZuHvZW8JDIswwKD9472KBXyX4H1LLw=="],
 
+    "nanoid": ["nanoid@3.3.20", "", { "bin": { "nanoid": "bin/nanoid.cjs" } }, "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ=="],
+
+    "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
+
+    "postcss": ["postcss@8.5.34", "", { "dependencies": { "nanoid": "^3.3.20", "picocolors": "^1.1.1", "source-map-js": "^1.2.4" } }, "sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw=="],
+
+    "postcss-nesting": ["postcss-nesting@13.0.2", "", { "dependencies": { "@csstools/selector-resolve-nested": "^3.1.0", "@csstools/selector-specificity": "^5.0.0", "postcss-selector-parser": "^7.0.0" }, "peerDependencies": { "postcss": "^8.4" } }, "sha512-1YCI290TX+VP0U/K/aFxzHzQWHWURL+CtHMSbex1lCdpXD1SoR2sYuxDu5aNI9lPoXpKTCggFZiDJbwylU0LEQ=="],
+
+    "postcss-selector-parser": ["postcss-selector-parser@7.2.1", "", { "dependencies": { "util-deprecate": "^1.0.2" } }, "sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ=="],
+
     "redis": ["redis@6.4.0", "", { "dependencies": { "@redis/bloom": "6.4.0", "@redis/client": "6.4.0", "@redis/json": "6.4.0", "@redis/search": "6.4.0", "@redis/time-series": "6.4.0" } }, "sha512-8Xk9zRovBNDzIO3xRi036QFgijIZKeIPjQJ5VhgxV8nxkxDP5GlE5se71G1I4TnUTojbCtmfKzXpioxlDhHJvg=="],
+
+    "source-map-js": ["source-map-js@1.3.0", "", {}, "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="],
 
     "text-encoding-utf-8": ["text-encoding-utf-8@1.0.2", "", {}, "sha512-8bw4MY9WjdsD2aMtO0OzOCY3pXGYNx2d2FfHRVUKkiCPDWjKuOlhLVASS+pD7VkLTVjW268LYJHwsnPFlBpbAg=="],
 
@@ -103,6 +127,8 @@
     "undici": ["undici@8.14.0", "", {}, "sha512-MqM6wqORYo0jb1WFUwFKZTFWFz6VeBMPj9op5Hq+RvlrQjISQCyLEfx5+/iqOLWC/LL1HliJ5t0NP1BgYpXeVQ=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+
+    "util-deprecate": ["util-deprecate@1.0.2", "", {}, "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="],
 
     "ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
   }
