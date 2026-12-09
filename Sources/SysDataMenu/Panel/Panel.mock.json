@@ -1,0 +1,84 @@
+{
+  "width": 460,
+  "height": 640,
+  "theme": "light",
+  "libraries": {
+    "sysdata.panel": {"value": {
+      "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true,
+      "status": "6.2 GB safe to free now · 120 GB free on disk · 3 GB purgeable",
+      "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+      "filtering": false, "selectedCount": 0, "selectedSize": "Zero KB", "deleteTitle": "Delete 0 items",
+      "confirmTitle": "Delete 0 items?", "confirmText": "", "busy": false, "notice": "", "failed": false, "reclaimed": "",
+      "rows": [
+        {"key": "c:xcode", "id": "xcode", "kind": "category", "title": "Xcode", "size": "9.4 GB", "open": true, "checked": false, "selectable": true},
+        {"key": "i:derived", "id": "derived", "kind": "item", "title": "DerivedData", "detail": "Build products and indexes. Xcode rebuilds them.", "size": "6.2 GB", "safety": "safe", "badge": "Safe", "idle": "", "checked": false, "selectable": true, "busy": false},
+        {"key": "i:archives", "id": "archives", "kind": "item", "title": "Archives", "detail": "App archives you made for release.", "size": "3.2 GB", "safety": "review", "badge": "Review", "idle": "3 months idle", "checked": false, "selectable": true, "busy": false},
+        {"key": "c:snapshots", "id": "snapshots", "kind": "category", "title": "Time Machine snapshots", "size": "—", "open": true, "checked": false, "selectable": false},
+        {"key": "i:snap", "id": "snap", "kind": "item", "title": "Local snapshots", "detail": "Remove them in Time Machine settings.", "size": "—", "safety": "manual", "badge": "Manual", "idle": "", "checked": false, "selectable": false, "busy": false},
+        {"key": "c:docker", "id": "docker", "kind": "category", "title": "Docker", "size": "6 GB", "open": false, "checked": false, "selectable": true}
+      ]
+    }}
+  },
+  "scenarios": {
+    "selected": {"libraries": {"sysdata.panel": {"value": {
+      "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true, "status": "",
+      "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+      "filtering": false, "selectedCount": 2, "selectedSize": "9.4 GB", "deleteTitle": "Delete 2 items",
+      "confirmTitle": "Delete 2 items?", "confirmText": "Frees about 9.4 GB. \n1 marked Review go to the Trash: Archives",
+      "busy": false, "notice": "", "failed": false, "reclaimed": "",
+      "rows": [
+        {"key": "c:xcode", "id": "xcode", "kind": "category", "title": "Xcode", "size": "9.4 GB", "open": true, "checked": true, "selectable": true},
+        {"key": "i:derived", "id": "derived", "kind": "item", "title": "DerivedData", "detail": "Build products and indexes. Xcode rebuilds them.", "size": "6.2 GB", "safety": "safe", "badge": "Safe", "idle": "", "checked": true, "selectable": true, "busy": false},
+        {"key": "i:archives", "id": "archives", "kind": "item", "title": "Archives", "detail": "App archives you made for release.", "size": "3.2 GB", "safety": "review", "badge": "Review", "idle": "3 months idle", "checked": true, "selectable": true, "busy": false}
+      ]
+    }}}},
+    "cancelled": {"libraries": {
+      "sysdata.panel": {"value": {
+        "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true, "status": "",
+        "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+        "filtering": false, "selectedCount": 1, "selectedSize": "6.2 GB", "deleteTitle": "Delete 1 items",
+        "confirmTitle": "Delete 1 items?", "confirmText": "Frees about 6.2 GB. ", "busy": false, "notice": "", "failed": false, "reclaimed": "",
+        "rows": [
+          {"key": "i:derived", "id": "derived", "kind": "item", "title": "DerivedData", "detail": "", "size": "6.2 GB", "safety": "safe", "badge": "Safe", "idle": "", "checked": true, "selectable": true, "busy": false}
+        ]
+      }},
+      "sysdata.delete": {"value": false}
+    }},
+    "confirmed": {"libraries": {
+      "sysdata.panel": {"value": {
+        "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true, "status": "",
+        "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+        "filtering": false, "selectedCount": 1, "selectedSize": "6.2 GB", "deleteTitle": "Delete 1 items",
+        "confirmTitle": "Delete 1 items?", "confirmText": "Frees about 6.2 GB. ", "busy": false, "notice": "", "failed": false, "reclaimed": "",
+        "rows": [
+          {"key": "i:derived", "id": "derived", "kind": "item", "title": "DerivedData", "detail": "", "size": "6.2 GB", "safety": "safe", "badge": "Safe", "idle": "", "checked": true, "selectable": true, "busy": false}
+        ]
+      }},
+      "sysdata.delete": {"value": true}
+    }},
+    "scanning": {"libraries": {"sysdata.panel": {"value": {
+      "scanning": true, "scanned": false, "access": false, "progress": 0.4, "total": "", "hasItems": false, "status": "Measuring Xcode…",
+      "safe": 0.0, "review": 0.0, "manual": 0.0, "safeText": "", "reviewText": "", "manualText": "",
+      "filtering": false, "selectedCount": 0, "selectedSize": "", "deleteTitle": "", "confirmTitle": "", "confirmText": "",
+      "busy": false, "notice": "", "failed": false, "reclaimed": "", "rows": []
+    }}}},
+    "no-match": {"libraries": {"sysdata.panel": {"value": {
+      "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true, "status": "",
+      "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+      "filtering": true, "selectedCount": 0, "selectedSize": "", "deleteTitle": "", "confirmTitle": "", "confirmText": "",
+      "busy": false, "notice": "Moved 2 items to the Trash.", "failed": false, "reclaimed": "Reclaimed this session: 2 GB", "rows": []
+    }}}},
+    "dark": {"theme": "dark"},
+    "dark-confirm": {"theme": "dark", "libraries": {"sysdata.panel": {"value": {
+      "scanning": false, "scanned": true, "access": true, "progress": 1.0, "total": "18.4 GB", "hasItems": true, "status": "",
+      "safe": 0.34, "review": 0.5, "manual": 0.16, "safeText": "6.2 GB", "reviewText": "9.2 GB", "manualText": "3 GB",
+      "filtering": false, "selectedCount": 2, "selectedSize": "9.4 GB", "deleteTitle": "Delete 2 items",
+      "confirmTitle": "Delete 2 items?", "confirmText": "Frees about 9.4 GB. \n1 marked Review go to the Trash: Archives",
+      "busy": false, "notice": "", "failed": false, "reclaimed": "",
+      "rows": [
+        {"key": "i:derived", "id": "derived", "kind": "item", "title": "DerivedData", "detail": "", "size": "6.2 GB", "safety": "safe", "badge": "Safe", "idle": "", "checked": true, "selectable": true, "busy": false},
+        {"key": "i:archives", "id": "archives", "kind": "item", "title": "Archives", "detail": "", "size": "3.2 GB", "safety": "review", "badge": "Review", "idle": "", "checked": true, "selectable": true, "busy": false}
+      ]
+    }}}, "actions": [{"tap": "delete"}]}
+  }
+}

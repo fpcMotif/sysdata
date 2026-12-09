@@ -43,6 +43,9 @@ esac
 # Bundle.module looks for the SwiftPM resource bundle next to the main bundle's
 # resources; without it the app aborts on its first localized string.
 cp -R "$bin_path/${name}_${name}.bundle" "$bundle/Contents/Resources/"
+for loom_bundle in "$bin_path"/Loom_*.bundle; do
+  cp -R "$loom_bundle" "$bundle/Contents/Resources/"
+done
 
 # Shortcuts finds an app's actions through Metadata.appintents, which Xcode
 # writes with appintentsmetadataprocessor and SwiftPM does not. The same tool

@@ -57,8 +57,9 @@ struct SysDataMenuApp: App {
         // (MenuBarIcon), because changing isInserted after the scene is built
         // did not take the icon out of the menu bar.
         MenuBarExtra(isInserted: .constant(true)) {
-            MenuView()
-                .environment(model)
+            LoomPanelView(model: model)
+                .frame(width: LoomPanel.size.width, height: LoomPanel.size.height)
+                .task { if !model.hasScanned, !model.isScanning { await model.scan() } }
         } label: {
             menuBarLabel
         }

@@ -16,17 +16,11 @@ enum WindowSnapshot {
     }
 
     /// Synchronous on purpose: pumping the run loop is not allowed from an
-    /// async function, and SwiftUI needs a few turns to lay the list out.
+    /// async function, and the Loom view needs a few turns to lay the list out.
     private static func render(model: ScanModel, to path: String) {
-        let size = NSSize(width: 460, height: 640)
         let appearance = NSAppearance(named: .darkAqua)
-        // The menu bar panel paints its own material; offscreen there is
-        // none, so give the view an opaque window background to draw on.
-        let root = MenuView()
-            .environment(model)
-            .background(Color(nsColor: .windowBackgroundColor))
-        let host = NSHostingView(rootView: root)
-        host.frame = NSRect(origin: .zero, size: size)
+        let panel = LoomPanel(model: model)
+        let host = panel.view
         host.appearance = appearance
         let window = NSWindow(
             contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false
