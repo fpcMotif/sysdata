@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "explainer",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/martinfan/devv/sysdata.scriptc/.archify/explainer-sysdata-memory-root-cause-20261028-161230/candidate.archify.md",
+    "sha256": "a1370d67b466c9afda1e76d00cd22e8afa32abb5c2b35be4a4485fd9e1f1edfd",
+    "bytes": 5479
+  },
+  "artifact": {
+    "path": "/Users/martinfan/devv/sysdata.scriptc/.archify/explainer-sysdata-memory-root-cause-20261028-161230/sysdata-memory-root-cause.html",
+    "sha256": "69776693b186b6a3f52cadfb22c6b1b3c9eb26c86c8fa5b2d319a3d1d0122bd7",
+    "bytes": 542795
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "not-run"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/martinfan/devv/sysdata.scriptc/.archify/explainer-sysdata-memory-root-cause-20261028-161230/sysdata-memory-root-cause.finalize.json",
+    "summaryReceipt": "/Users/martinfan/devv/sysdata.scriptc/.archify/explainer-sysdata-memory-root-cause-20261028-161230/sysdata-memory-root-cause.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 779,
+  "browserCheck": {
+    "requested": false,
+    "ran": false
+  }
+}

@@ -2,4 +2,5 @@
 build/
 .swiftpm/
 *.xcodeproj
+node_modules/
 .DS_Store
