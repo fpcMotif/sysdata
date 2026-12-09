@@ -13,31 +13,20 @@ pub trait Probe: Send + Sync {
 
 pub const MEGABYTE: i64 = 1_048_576;
 
-pub fn directory_item(
-    id: impl Into<String>,
-    category: Category,
-    name: impl Into<String>,
-    detail: impl Into<String>,
-    path: &Path,
-    safety: Safety,
-    action: ReclaimAction,
-    minimum_bytes: i64,
-) -> Option<StorageItem> {
+pub fn directory_item(item: StorageItem, path: &Path, minimum_bytes: i64) -> Option<StorageItem> {
     if !disk::exists(path) {
         return None;
     }
     let measured = disk::measure(path, None);
     if measured.stalled {
-        return Some(unanswered_item(id, category, name, path));
+        return Some(unanswered_item(item.id, item.category, item.name, path));
     }
     if measured.bytes < minimum_bytes {
         return None;
     }
-    Some(
-        StorageItem::new(id, category, name, detail, Some(measured.bytes), safety, action)
-            .reveal(path)
-            .last_modified(measured.last_modified),
-    )
+    let mut item = item.reveal(path).last_modified(measured.last_modified);
+    item.size_bytes = Some(measured.bytes);
+    Some(item)
 }
 
 pub fn items<I, F>(inputs: Vec<I>, build: F) -> Vec<StorageItem>

@@ -242,26 +242,32 @@ fn hugging_face_items(hub: &Path) -> Vec<StorageItem> {
         .collect();
     let mut items = support::items(folders, |(folder, name, (kind, repository))| {
         support::directory_item(
-            format!("ai-hf-{name}"),
-            Category::Ai,
-            format!("Hugging Face {kind}: {repository}"),
-            "Downloaded from Hugging Face. It is fetched again the next time a program asks for it.",
+            StorageItem::new(
+                format!("ai-hf-{name}"),
+                Category::Ai,
+                format!("Hugging Face {kind}: {repository}"),
+                "Downloaded from Hugging Face. It is fetched again the next time a program asks for it.",
+                None,
+                Safety::Review,
+                ReclaimAction::RemovePaths(vec![folder.clone()]),
+            ),
             &folder,
-            Safety::Review,
-            ReclaimAction::RemovePaths(vec![folder.clone()]),
             THRESHOLD,
         )
         .map(|item| item.hidden_with(HUGGING_FACE_PARENT))
     });
     let xet = hub.parent().unwrap_or(hub).join("xet");
     if let Some(item) = support::directory_item(
-        "ai-hf-xet",
-        Category::Ai,
-        "Hugging Face download chunks",
-        "Chunks kept to speed up downloads. Fetched again when needed.",
+        StorageItem::new(
+            "ai-hf-xet",
+            Category::Ai,
+            "Hugging Face download chunks",
+            "Chunks kept to speed up downloads. Fetched again when needed.",
+            None,
+            Safety::Review,
+            ReclaimAction::RemovePaths(vec![xet.clone()]),
+        ),
         &xet,
-        Safety::Review,
-        ReclaimAction::RemovePaths(vec![xet.clone()]),
         THRESHOLD,
     ) {
         items.push(item);
@@ -273,13 +279,16 @@ fn aggregate_if_unreadable(items: &[StorageItem], ollama_root: &Path) -> Vec<Sto
     let mut extra = Vec::new();
     if !items.iter().any(|i| i.id.starts_with("ai-ollama"))
         && let Some(item) = support::directory_item(
-            OLLAMA_PARENT,
-            Category::Ai,
-            "Ollama models",
-            "Downloaded LLM weights. `ollama pull` fetches them again.",
+            StorageItem::new(
+                OLLAMA_PARENT,
+                Category::Ai,
+                "Ollama models",
+                "Downloaded LLM weights. `ollama pull` fetches them again.",
+                None,
+                Safety::Review,
+                ReclaimAction::RemovePaths(vec![ollama_root.to_path_buf()]),
+            ),
             ollama_root,
-            Safety::Review,
-            ReclaimAction::RemovePaths(vec![ollama_root.to_path_buf()]),
             10 * MEGABYTE,
         )
     {
@@ -288,13 +297,16 @@ fn aggregate_if_unreadable(items: &[StorageItem], ollama_root: &Path) -> Vec<Sto
     let hugging_face = disk::home_path(".cache/huggingface");
     if !items.iter().any(|i| i.id.starts_with("ai-hf"))
         && let Some(item) = support::directory_item(
-            HUGGING_FACE_PARENT,
-            Category::Ai,
-            "Hugging Face cache",
-            "Downloaded models and datasets.",
+            StorageItem::new(
+                HUGGING_FACE_PARENT,
+                Category::Ai,
+                "Hugging Face cache",
+                "Downloaded models and datasets.",
+                None,
+                Safety::Review,
+                ReclaimAction::RemovePaths(vec![hugging_face.clone()]),
+            ),
             &hugging_face,
-            Safety::Review,
-            ReclaimAction::RemovePaths(vec![hugging_face.clone()]),
             10 * MEGABYTE,
         )
     {

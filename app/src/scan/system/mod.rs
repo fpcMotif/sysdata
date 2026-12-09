@@ -65,13 +65,16 @@ fn unified_log_store() -> Vec<StorageItem> {
 
 fn system_crash_reports() -> Vec<StorageItem> {
     support::directory_item(
-        "log-system-reports",
-        Category::Logs,
-        "System crash reports",
-        "Crash and hang reports for system processes.",
+        StorageItem::new(
+            "log-system-reports",
+            Category::Logs,
+            "System crash reports",
+            "Crash and hang reports for system processes.",
+            None,
+            Safety::Safe,
+            ReclaimAction::PrivilegedScript("rm -rf /Library/Logs/DiagnosticReports/*".to_owned()),
+        ),
         Path::new("/Library/Logs/DiagnosticReports"),
-        Safety::Safe,
-        ReclaimAction::PrivilegedScript("rm -rf /Library/Logs/DiagnosticReports/*".to_owned()),
         1,
     )
     .into_iter()
@@ -80,13 +83,16 @@ fn system_crash_reports() -> Vec<StorageItem> {
 
 fn legacy_asl_logs() -> Vec<StorageItem> {
     support::directory_item(
-        "log-asl",
-        Category::Logs,
-        "Legacy ASL logs",
-        "Old-style system logs in /private/var/log/asl.",
+        StorageItem::new(
+            "log-asl",
+            Category::Logs,
+            "Legacy ASL logs",
+            "Old-style system logs in /private/var/log/asl.",
+            None,
+            Safety::Safe,
+            ReclaimAction::PrivilegedScript("rm -f /private/var/log/asl/*.asl".to_owned()),
+        ),
         Path::new("/private/var/log/asl"),
-        Safety::Safe,
-        ReclaimAction::PrivilegedScript("rm -f /private/var/log/asl/*.asl".to_owned()),
         1,
     )
     .into_iter()
@@ -96,13 +102,16 @@ fn legacy_asl_logs() -> Vec<StorageItem> {
 fn user_app_logs() -> Vec<StorageItem> {
     let logs = disk::home_path("Library/Logs");
     support::directory_item(
-        "log-user",
-        Category::Logs,
-        "User app logs",
-        "~/Library/Logs, including your own crash reports and CoreSimulator logs.",
+        StorageItem::new(
+            "log-user",
+            Category::Logs,
+            "User app logs",
+            "~/Library/Logs, including your own crash reports and CoreSimulator logs.",
+            None,
+            Safety::Safe,
+            ReclaimAction::EmptyDirectories(vec![logs.clone()]),
+        ),
         &logs,
-        Safety::Safe,
-        ReclaimAction::EmptyDirectories(vec![logs.clone()]),
         1,
     )
     .into_iter()
@@ -160,13 +169,16 @@ impl Probe for TrashProbe {
     fn probe(&self) -> Vec<StorageItem> {
         let trash = disk::home_path(".Trash");
         support::directory_item(
-            "trash",
-            Category::Trash,
-            "Trash",
-            "Items waiting in the Trash.",
+            StorageItem::new(
+                "trash",
+                Category::Trash,
+                "Trash",
+                "Items waiting in the Trash.",
+                None,
+                Safety::Safe,
+                ReclaimAction::EmptyDirectories(vec![trash.clone()]),
+            ),
             &trash,
-            Safety::Safe,
-            ReclaimAction::EmptyDirectories(vec![trash.clone()]),
             1,
         )
         .into_iter()
@@ -203,13 +215,16 @@ fn macos_installers() -> Vec<StorageItem> {
     support::items(installers, |installer| {
         let name = installer.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         support::directory_item(
-            format!("sys-installer-{}", file_name(&installer)),
-            Category::System,
-            name,
-            "A downloaded macOS installer. Re-downloadable from Software Update.",
+            StorageItem::new(
+                format!("sys-installer-{}", file_name(&installer)),
+                Category::System,
+                name,
+                "A downloaded macOS installer. Re-downloadable from Software Update.",
+                None,
+                Safety::Review,
+                ReclaimAction::RemovePaths(vec![installer.clone()]),
+            ),
             &installer,
-            Safety::Review,
-            ReclaimAction::RemovePaths(vec![installer.clone()]),
             1,
         )
     })
@@ -223,13 +238,16 @@ fn device_firmware() -> Vec<StorageItem> {
     support::items(folders, |folder| {
         let name = file_name(&folder);
         support::directory_item(
-            format!("sys-ipsw-{name}"),
-            Category::System,
-            name,
-            "Downloaded device firmware (.ipsw).",
+            StorageItem::new(
+                format!("sys-ipsw-{name}"),
+                Category::System,
+                name,
+                "Downloaded device firmware (.ipsw).",
+                None,
+                Safety::Safe,
+                ReclaimAction::EmptyDirectories(vec![folder.clone()]),
+            ),
             &folder,
-            Safety::Safe,
-            ReclaimAction::EmptyDirectories(vec![folder.clone()]),
             1,
         )
     })
@@ -238,13 +256,16 @@ fn device_firmware() -> Vec<StorageItem> {
 fn mail_downloads() -> Vec<StorageItem> {
     let downloads = disk::home_path("Library/Containers/com.apple.mail/Data/Library/Mail Downloads");
     support::directory_item(
-        "sys-mail-downloads",
-        Category::System,
-        "Mail attachment downloads",
-        "Attachments opened from Mail. The originals stay in the messages.",
+        StorageItem::new(
+            "sys-mail-downloads",
+            Category::System,
+            "Mail attachment downloads",
+            "Attachments opened from Mail. The originals stay in the messages.",
+            None,
+            Safety::Safe,
+            ReclaimAction::EmptyDirectories(vec![downloads.clone()]),
+        ),
         &downloads,
-        Safety::Safe,
-        ReclaimAction::EmptyDirectories(vec![downloads.clone()]),
         MEGABYTE,
     )
     .into_iter()
@@ -289,13 +310,16 @@ fn system_app_support() -> Vec<StorageItem> {
     support::items(entries, |entry| {
         let name = file_name(&entry);
         support::directory_item(
-            format!("sys-app-support-{name}"),
-            Category::System,
-            format!("System app data: {name}"),
-            "/Library/Application Support. Installed for all users; uninstall the app instead when it has an uninstaller.",
+            StorageItem::new(
+                format!("sys-app-support-{name}"),
+                Category::System,
+                format!("System app data: {name}"),
+                "/Library/Application Support. Installed for all users; uninstall the app instead when it has an uninstaller.",
+                None,
+                Safety::Review,
+                ReclaimAction::RemovePaths(vec![entry.clone()]),
+            ),
             &entry,
-            Safety::Review,
-            ReclaimAction::RemovePaths(vec![entry.clone()]),
             200 * MEGABYTE,
         )
     })
@@ -324,20 +348,35 @@ fn command_line_tools() -> Vec<StorageItem> {
             ReclaimAction::Manual("Keep it, or remove with:\nsudo rm -rf /Library/Developer/CommandLineTools".to_owned()),
         )
     };
-    support::directory_item("sys-clt", Category::System, "Command Line Tools", detail, tools, safety, action, 1)
+    support::directory_item(
+        StorageItem::new(
+            "sys-clt",
+            Category::System,
+            "Command Line Tools",
+            detail,
+            None,
+            safety,
+            action,
+        ),
+        tools,
+        1,
+    )
         .into_iter()
         .collect()
 }
 
 fn cryptexes() -> Vec<StorageItem> {
     support::directory_item(
-        "sys-cryptex",
-        Category::System,
-        "macOS cryptexes",
-        "Sealed system components (Safari, dyld caches) under /private/var/run. Part of macOS.",
+        StorageItem::new(
+            "sys-cryptex",
+            Category::System,
+            "macOS cryptexes",
+            "Sealed system components (Safari, dyld caches) under /private/var/run. Part of macOS.",
+            None,
+            Safety::Manual,
+            ReclaimAction::Manual("Managed by macOS. Cannot be removed.".to_owned()),
+        ),
         Path::new("/private/var/run/com.apple.security.cryptexd"),
-        Safety::Manual,
-        ReclaimAction::Manual("Managed by macOS. Cannot be removed.".to_owned()),
         100 * MEGABYTE,
     )
     .into_iter()
@@ -358,16 +397,19 @@ fn spotlight_index() -> Vec<StorageItem> {
 
 fn swap_and_sleep_image() -> Vec<StorageItem> {
     support::directory_item(
-        "sys-vm",
-        Category::System,
-        "Swap and sleep image",
-        "Managed by the kernel. Shrinks after a restart.",
-        Path::new("/private/var/vm"),
-        Safety::Manual,
-        ReclaimAction::Manual(
-            "Restart the Mac. To drop the sleep image permanently:\nsudo pmset -a hibernatemode 0\nsudo rm /private/var/vm/sleepimage"
-                .to_owned(),
+        StorageItem::new(
+            "sys-vm",
+            Category::System,
+            "Swap and sleep image",
+            "Managed by the kernel. Shrinks after a restart.",
+            None,
+            Safety::Manual,
+            ReclaimAction::Manual(
+                "Restart the Mac. To drop the sleep image permanently:\nsudo pmset -a hibernatemode 0\nsudo rm /private/var/vm/sleepimage"
+                    .to_owned(),
+            ),
         ),
+        Path::new("/private/var/vm"),
         100 * MEGABYTE,
     )
     .into_iter()
@@ -376,16 +418,19 @@ fn swap_and_sleep_image() -> Vec<StorageItem> {
 
 fn icloud_drive() -> Vec<StorageItem> {
     support::directory_item(
-        "sys-icloud",
-        Category::System,
-        "iCloud Drive local copies",
-        "Files kept on disk for offline access.",
-        &disk::home_path("Library/Mobile Documents"),
-        Safety::Manual,
-        ReclaimAction::Manual(
-            "System Settings > Apple Account > iCloud > Drive > turn on Optimize Mac Storage,\nor right-click a folder in Finder > Remove Download."
-                .to_owned(),
+        StorageItem::new(
+            "sys-icloud",
+            Category::System,
+            "iCloud Drive local copies",
+            "Files kept on disk for offline access.",
+            None,
+            Safety::Manual,
+            ReclaimAction::Manual(
+                "System Settings > Apple Account > iCloud > Drive > turn on Optimize Mac Storage,\nor right-click a folder in Finder > Remove Download."
+                    .to_owned(),
+            ),
         ),
+        &disk::home_path("Library/Mobile Documents"),
         500 * MEGABYTE,
     )
     .into_iter()
@@ -394,16 +439,19 @@ fn icloud_drive() -> Vec<StorageItem> {
 
 fn daemon_containers() -> Vec<StorageItem> {
     support::directory_item(
-        "sys-daemon-containers",
-        Category::System,
-        "macOS service data",
-        "Containers for macOS's own background services. Not deleted by this app.",
-        &disk::home_path("Library/Daemon Containers"),
-        Safety::Manual,
-        ReclaimAction::Manual(
-            "macOS manages these itself. If one grows without stopping, restarting the Mac or updating macOS is the safe fix; deleting them can break the service that owns them."
-                .to_owned(),
+        StorageItem::new(
+            "sys-daemon-containers",
+            Category::System,
+            "macOS service data",
+            "Containers for macOS's own background services. Not deleted by this app.",
+            None,
+            Safety::Manual,
+            ReclaimAction::Manual(
+                "macOS manages these itself. If one grows without stopping, restarting the Mac or updating macOS is the safe fix; deleting them can break the service that owns them."
+                    .to_owned(),
+            ),
         ),
+        &disk::home_path("Library/Daemon Containers"),
         500 * MEGABYTE,
     )
     .into_iter()

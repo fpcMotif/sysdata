@@ -1,0 +1,6 @@
+{
+  "requiresAuth": false,
+  "trayContent": "systemData",
+  "warnsLowSpace": true,
+  "lowSpaceThreshold": 53687091200
+}

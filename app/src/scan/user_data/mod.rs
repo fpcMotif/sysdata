@@ -57,13 +57,16 @@ impl Folder {
 
     fn measured(self) -> Option<StorageItem> {
         support::directory_item(
-            self.id,
-            self.category,
-            self.name,
-            self.detail,
+            StorageItem::new(
+                self.id,
+                self.category,
+                self.name,
+                self.detail,
+                None,
+                self.safety,
+                self.action,
+            ),
             &self.path,
-            self.safety,
-            self.action,
             self.minimum_bytes,
         )
     }

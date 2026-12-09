@@ -134,13 +134,16 @@ impl Probe for JetBrainsProbe {
                         return old_version_item(&version, caches, settings);
                     }
                     support::directory_item(
-                        format!("jetbrains-caches-{}", version.folder_name()),
-                        Category::Tools,
-                        format!("{} caches", version.label()),
-                        "Indexes and local history of the current version. Rebuilt on the next launch, which takes a while on a large project.",
+                        StorageItem::new(
+                            format!("jetbrains-caches-{}", version.folder_name()),
+                            Category::Tools,
+                            format!("{} caches", version.label()),
+                            "Indexes and local history of the current version. Rebuilt on the next launch, which takes a while on a large project.",
+                            None,
+                            Safety::Safe,
+                            ReclaimAction::EmptyDirectories(vec![caches.clone()]),
+                        ),
                         &caches,
-                        Safety::Safe,
-                        ReclaimAction::EmptyDirectories(vec![caches.clone()]),
                         20 * MEGABYTE,
                     )
                 }) as Row
@@ -169,13 +172,16 @@ impl Probe for UnityProbe {
         let packages = unity_root.join("cache");
         rows.push(Box::new(move || {
             support::directory_item(
-                "unity-cache",
-                Category::Tools,
-                "Unity package cache",
-                "Packages the Package Manager downloaded. Fetched again when a project needs them.",
+                StorageItem::new(
+                    "unity-cache",
+                    Category::Tools,
+                    "Unity package cache",
+                    "Packages the Package Manager downloaded. Fetched again when a project needs them.",
+                    None,
+                    Safety::Safe,
+                    ReclaimAction::EmptyDirectories(vec![packages.clone()]),
+                ),
                 &packages,
-                Safety::Safe,
-                ReclaimAction::EmptyDirectories(vec![packages.clone()]),
                 20 * MEGABYTE,
             )
         }));
@@ -187,13 +193,16 @@ impl Probe for UnityProbe {
             }
             rows.push(Box::new(move || {
                 support::directory_item(
-                    format!("unity-{name}"),
-                    Category::Tools,
-                    "Unity Asset Store downloads",
-                    "Asset packages downloaded from the Asset Store. Imported assets stay in their projects; these download again from My Assets.",
+                    StorageItem::new(
+                        format!("unity-{name}"),
+                        Category::Tools,
+                        "Unity Asset Store downloads",
+                        "Asset packages downloaded from the Asset Store. Imported assets stay in their projects; these download again from My Assets.",
+                        None,
+                        Safety::Review,
+                        ReclaimAction::RemovePaths(vec![store.clone()]),
+                    ),
                     &store,
-                    Safety::Review,
-                    ReclaimAction::RemovePaths(vec![store.clone()]),
                     20 * MEGABYTE,
                 )
             }));
@@ -206,13 +215,16 @@ impl Probe for UnityProbe {
             let name = file_name(&editor);
             rows.push(Box::new(move || {
                 support::directory_item(
-                    format!("unity-editor-{name}"),
-                    Category::Tools,
-                    format!("Unity {name}"),
-                    "An editor installed by Unity Hub. Projects made with this version ask for it again.",
+                    StorageItem::new(
+                        format!("unity-editor-{name}"),
+                        Category::Tools,
+                        format!("Unity {name}"),
+                        "An editor installed by Unity Hub. Projects made with this version ask for it again.",
+                        None,
+                        Safety::Manual,
+                        ReclaimAction::Manual(format!("Unity Hub > Installs > the ⋯ button next to {name} > Uninstall.")),
+                    ),
                     &editor,
-                    Safety::Manual,
-                    ReclaimAction::Manual(format!("Unity Hub > Installs > the ⋯ button next to {name} > Uninstall.")),
                     100 * MEGABYTE,
                 )
             }));

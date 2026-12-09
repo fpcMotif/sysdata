@@ -143,13 +143,16 @@ fn cache_item(cache: Cache, running_uv: usize) -> Option<StorageItem> {
         ReclaimAction::EmptyDirectories(vec![cache.path.clone()])
     };
     support::directory_item(
-        format!("pkg-{}", cache.id),
-        Category::Packages,
-        cache.name,
-        cache.detail,
+        StorageItem::new(
+            format!("pkg-{}", cache.id),
+            Category::Packages,
+            cache.name,
+            cache.detail,
+            None,
+            cache.safety,
+            action,
+        ),
         &cache.path,
-        cache.safety,
-        action,
         MEGABYTE,
     )
 }
@@ -157,16 +160,19 @@ fn cache_item(cache: Cache, running_uv: usize) -> Option<StorageItem> {
 fn homebrew_item(prefix: PathBuf) -> Option<StorageItem> {
     let shown = prefix.display().to_string();
     support::directory_item(
-        format!("pkg-homebrew-{shown}"),
-        Category::Packages,
-        "Homebrew installation",
-        format!("{shown}: every formula and cask installed with brew. Remove what you no longer use."),
-        &prefix,
-        Safety::Manual,
-        ReclaimAction::Manual(
-            "brew leaves            # formulae you asked for\nbrew list --cask\nbrew uninstall <formula>\nbrew uninstall --cask <name>\nbrew autoremove"
-                .to_owned(),
+        StorageItem::new(
+            format!("pkg-homebrew-{shown}"),
+            Category::Packages,
+            "Homebrew installation",
+            format!("{shown}: every formula and cask installed with brew. Remove what you no longer use."),
+            None,
+            Safety::Manual,
+            ReclaimAction::Manual(
+                "brew leaves            # formulae you asked for\nbrew list --cask\nbrew uninstall <formula>\nbrew uninstall --cask <name>\nbrew autoremove"
+                    .to_owned(),
+            ),
         ),
+        &prefix,
         100 * MEGABYTE,
     )
 }

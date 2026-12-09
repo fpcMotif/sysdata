@@ -1,0 +1,28 @@
+{
+  "scans": [
+    {
+      "at": 1795478400,
+      "totalBytes": 63100000000,
+      "freeBytes": 51000000000,
+      "sizes": {"sim-unused": 14200000000, "runtime-old": 11800000000, "xcode-derived": 7100000000, "pkg-brew": 2900000000, "pkg-bun": 1900000000, "ai-ollama": 8900000000},
+      "names": {"sim-unused": "Unused simulators", "runtime-old": "Older simulator runtimes", "xcode-derived": "DerivedData", "pkg-brew": "Homebrew downloads", "pkg-bun": "Bun cache", "ai-ollama": "Ollama models"}
+    },
+    {
+      "at": 1795737600,
+      "totalBytes": 64900000000,
+      "freeBytes": 49800000000,
+      "sizes": {"sim-unused": 14200000000, "runtime-old": 11800000000, "xcode-derived": 8300000000, "pkg-brew": 3000000000, "ai-ollama": 8900000000},
+      "names": {"sim-unused": "Unused simulators", "runtime-old": "Older simulator runtimes", "xcode-derived": "DerivedData", "pkg-brew": "Homebrew downloads", "ai-ollama": "Ollama models"}
+    },
+    {
+      "at": 1796083200,
+      "totalBytes": 68830000000,
+      "freeBytes": 48200000000,
+      "sizes": {"sim-unused": 14200000000, "runtime-old": 11800000000, "xcode-derived": 9400000000, "pkg-brew": 3100000000, "pkg-bun": 2200000000, "ai-ollama": 8900000000},
+      "names": {"sim-unused": "Unused simulators", "runtime-old": "Older simulator runtimes", "xcode-derived": "DerivedData", "pkg-brew": "Homebrew downloads", "pkg-bun": "Bun cache", "ai-ollama": "Ollama models"}
+    }
+  ],
+  "deletions": [
+    {"at": 1795564800, "itemId": "pkg-bun", "name": "Bun cache", "bytes": 1900000000}
+  ]
+}
