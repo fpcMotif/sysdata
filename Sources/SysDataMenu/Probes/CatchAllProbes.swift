@@ -13,22 +13,29 @@ struct DeveloperToolProbe: StorageProbe {
         let safety: Safety
         /// Tool whose own clean command should be used, if installed.
         let tool: (name: String, arguments: [String])?
+        let category: StorageCategory
+        /// False when `AIModelProbe` reports the folder model by model. The
+        /// folder is still claimed, so the catch-all does not list it again.
+        let reports: Bool
 
         init(_ path: String, _ name: String, _ detail: String, _ safety: Safety,
-             tool: (name: String, arguments: [String])? = nil) {
+             tool: (name: String, arguments: [String])? = nil,
+             category: StorageCategory = .tools, reports: Bool = true) {
             self.path = path
             self.name = name
             self.detail = detail
             self.safety = safety
             self.tool = tool
+            self.category = category
+            self.reports = reports
         }
     }
 
     private static let known: [Known] = [
-        Known(".ollama/models", "Ollama models", "Downloaded LLM weights. `ollama pull` fetches them again.", .review),
-        Known(".cache/huggingface", "Hugging Face cache", "Downloaded models and datasets.", .review),
-        Known(".cache/torch", "PyTorch cache", "Downloaded model weights.", .review),
-        Known(".lmstudio", "LM Studio models", "Downloaded LLM weights.", .review),
+        Known(".ollama/models", "Ollama models", "Downloaded LLM weights. `ollama pull` fetches them again.", .review, category: .ai, reports: false),
+        Known(".cache/huggingface", "Hugging Face cache", "Downloaded models and datasets.", .review, category: .ai, reports: false),
+        Known(".cache/torch", "PyTorch cache", "Downloaded model weights.", .review, category: .ai),
+        Known(".lmstudio", "LM Studio models", "Downloaded LLM weights.", .review, category: .ai),
         Known(".nvm/versions", "nvm Node versions", "Every Node.js installed with nvm. `nvm install` again.", .review),
         Known(".rustup/toolchains", "Rust toolchains", "`rustup toolchain install` again.", .review),
         Known(".pyenv/versions", "pyenv Python versions", "`pyenv install` again.", .review),
@@ -38,7 +45,10 @@ struct DeveloperToolProbe: StorageProbe {
         Known("anaconda3", "Anaconda", "Conda environments and packages.", .review),
         Known(".conda/pkgs", "Conda package cache", "Downloaded packages.", .safe, tool: ("conda", ["clean", "--all", "-y"])),
         Known(".m2/repository", "Maven repository", "Downloaded jars. Re-fetched on the next build.", .safe),
-        Known(".ivy2", "Ivy cache", "Downloaded jars for sbt.", .safe),
+        // Only the cache: the rest of ~/.ivy2 holds `sbt publishLocal`
+        // artifacts that exist nowhere else, and the credentials file sbt's
+        // documentation tells people to keep there.
+        Known(".ivy2/cache", "Ivy cache", "Downloaded jars for sbt.", .safe),
         Known(".cocoapods/repos", "CocoaPods specs repos", "`pod setup` rebuilds them.", .safe),
         Known(".gradle/wrapper/dists", "Gradle distributions", "Downloaded Gradle versions.", .safe),
         Known(".android/cache", "Android SDK download cache", "Re-downloaded on demand.", .safe),
@@ -47,27 +57,38 @@ struct DeveloperToolProbe: StorageProbe {
         // Found unexplained under "Other large folders" at 0.8 GB. `npm cache
         // clean` does not touch it.
         Known(".npm/_npx", "npx cache", "Packages npx downloaded to run once. npx fetches them again the next time.", .safe),
-        Known(".deno", "Deno cache", "Cached modules.", .safe),
+        // Deno's installer puts the deno binary and `deno install -g` tools
+        // here; its module cache is ~/Library/Caches/deno, which the app cache
+        // scan already lists. Safe would have let auto-clean uninstall Deno.
+        Known(".deno", "Deno installation", "The deno binary and globally installed Deno tools. Run the installer again to get them back.", .review),
         Known(".vscode/extensions", "VS Code extensions", "Installed extensions. Reinstall from the marketplace.", .review),
         Known(".cursor/extensions", "Cursor extensions", "Installed extensions.", .review),
         Known(".docker", "Docker CLI data", "Contexts and build history, not images.", .review),
         Known(".orbstack", "OrbStack data", "Virtual machines and containers.", .review),
         Known(".lima", "Lima virtual machines", "VM disks.", .review),
         Known(".colima", "Colima virtual machine", "VM disk.", .review),
-        Known(".claude", "Claude Code data", "Session transcripts, memory, plugins and caches. Deleting loses history.", .review),
-        Known(".codex", "Codex CLI data", "Sessions and caches.", .review),
+        Known(".claude", "Claude Code data", "Session transcripts, memory, plugins and caches. Deleting loses history.", .review, category: .ai),
+        Known(".codex", "Codex CLI data", "Sessions and caches.", .review, category: .ai),
         // Reported as unrecognised in issue #1. Named so the list says what
         // made the folder, but left at Review: these hold sessions and signed-in
         // state as often as they hold cache, and none of them is safe to delete
         // unseen.
-        Known(".grok", "Grok CLI data", "Sessions, settings and caches. Deleting loses history.", .review),
-        Known(".copilot", "GitHub Copilot CLI data", "Sessions, settings and caches. Deleting signs you out.", .review),
-        Known(".kilo", "Kilo Code data", "Sessions, settings and caches. Deleting loses history.", .review),
-        Known(".gemini", "Gemini CLI data", "Settings and IDE support files.", .review),
+        Known(".grok", "Grok CLI data", "Sessions, settings and caches. Deleting loses history.", .review, category: .ai),
+        Known(".copilot", "GitHub Copilot CLI data", "Sessions, settings and caches. Deleting signs you out.", .review, category: .ai),
+        Known(".kilo", "Kilo Code data", "Sessions, settings and caches. Deleting loses history.", .review, category: .ai),
+        Known(".gemini", "Gemini CLI data", "Settings and IDE support files.", .review, category: .ai),
         // Same shape as the VS Code and Cursor entries above: almost all of it
         // is installed extensions, which reinstall from the marketplace.
         Known(".antigravity-ide/extensions", "Antigravity extensions", "Installed extensions. Reinstall from the marketplace.", .review),
     ]
+
+    private static func claim(_ entry: Known, into topLevel: inout Set<String>, _ cache: inout Set<String>) {
+        let top = entry.path.split(separator: "/").first.map(String.init) ?? entry.path
+        topLevel.insert(top)
+        if top == ".cache", let sub = entry.path.split(separator: "/").dropFirst().first {
+            cache.insert(String(sub))
+        }
+    }
 
     /// Top-level dot-folders another probe already reports.
     private static let coveredTopLevel: Set<String> = [
@@ -82,6 +103,10 @@ struct DeveloperToolProbe: StorageProbe {
 
         for entry in Self.known {
             let url = URL.home(entry.path)
+            if !entry.reports {
+                Self.claim(entry, into: &claimedTopLevel, &claimedCache)
+                continue
+            }
             let action: ReclaimAction
             if let tool = entry.tool, let executable = Shell.which(tool.name) {
                 action = .command(executable: executable, arguments: tool.arguments)
@@ -89,16 +114,12 @@ struct DeveloperToolProbe: StorageProbe {
                 action = .removePaths([url])
             }
             if let item = await ProbeSupport.directoryItem(
-                id: "tool-\(entry.path)", category: .tools, name: entry.name, detail: entry.detail,
+                id: "tool-\(entry.path)", category: entry.category, name: entry.name, detail: entry.detail,
                 url: url, safety: entry.safety, action: action, minimumBytes: 10 * ProbeSupport.megabyte
             ) {
                 items.append(item)
             }
-            let top = entry.path.split(separator: "/").first.map(String.init) ?? entry.path
-            claimedTopLevel.insert(top)
-            if top == ".cache", let sub = entry.path.split(separator: "/").dropFirst().first {
-                claimedCache.insert(String(sub))
-            }
+            Self.claim(entry, into: &claimedTopLevel, &claimedCache)
         }
 
         for folder in URL.home.children(includeHidden: true)
@@ -118,8 +139,11 @@ struct DeveloperToolProbe: StorageProbe {
             if let item = await ProbeSupport.directoryItem(
                 id: "tool-cache-\(folder.lastPathComponent)", category: .tools,
                 name: "Cache: \(folder.lastPathComponent)",
-                detail: "~/.cache entry. Tools rebuild their caches on demand.",
-                url: folder, safety: .safe, action: .removePaths([folder]), minimumBytes: Self.threshold
+                detail: "~/.cache entry. Usually a cache, but some tools keep downloaded models or their own data here.",
+                // Review, not Safe: unknown tools use ~/.cache for models
+                // (Whisper) and even chats (older LM Studio), and Safe rows are
+                // what the unattended clean deletes without asking.
+                url: folder, safety: .review, action: .removePaths([folder]), minimumBytes: Self.threshold
             ) {
                 items.append(item)
             }
@@ -189,26 +213,42 @@ struct LargeFolderProbe: StorageProbe {
             // Data, and walking it is what left one machine's scan running for
             // over a day. The targeted probes still measure known caches there
             // by their own paths; this safety net does not walk the disk.
+            // One walk per top-level folder rather than one per root: the home
+            // folder alone was most of the scan's time, walked by one thread
+            // while the others had finished. `visit` starts one level below a
+            // root and never reads a root's own total, so the per-folder
+            // sizes are exactly the ones a single walk produced.
+            let skipping = Set((claimedPaths + excludedPaths).map(DiskSize.realPath))
             for root in Self.roots where root.exists && DiskSize.isOnBootVolume(root) {
-                group.addTask {
-                    await Task.detached(priority: .utility) {
-                        // Nothing under a claimed or excluded directory can ever
-                        // be reported: `visit` returns on both before it looks at
-                        // a size. Their bytes only ever fed the totals of parents,
-                        // and a parent holding a claimed child is recursed into
-                        // rather than listed, so leaving those bytes out cannot
-                        // hide an item — a child that survives the filters is
-                        // smaller than the reduced parent total by definition.
-                        let sizes = DiskSize.directorySizes(
-                            under: root, maxDepth: Self.maxDepth,
-                            skipping: Set(claimedPaths + excludedPaths)
-                        )
-                        var items: [StorageItem] = []
-                        for child in root.children(includeHidden: true) where child.isDirectory {
-                            Self.visit(child, depth: 1, sizes: sizes, claimed: claimedPaths, excluded: excludedPaths, apps: apps, into: &items)
+                for child in root.children(includeHidden: true) where child.isDirectory {
+                    // The root-level walk never left the boot volume, and a
+                    // walk that starts on another one would take that volume
+                    // as its own.
+                    guard DiskSize.isOnBootVolume(child),
+                          !skipping.contains(DiskSize.realPath(child.path)) else { continue }
+                    group.addTask {
+                        // Nothing under a claimed or excluded directory can
+                        // ever be reported: `visit` returns on both before it
+                        // looks at a size. Their bytes only ever fed the totals
+                        // of parents, and a parent holding a claimed child is
+                        // recursed into rather than listed, so leaving those
+                        // bytes out cannot hide an item — a child that survives
+                        // the filters is smaller than the reduced parent total
+                        // by definition.
+                        let walked = await DiskSize.watched { progress in
+                            DiskSize.directorySizes(
+                                under: child, maxDepth: Self.maxDepth - 1, skipping: skipping, progress: progress
+                            )
                         }
+                        guard let sizes = walked else {
+                            return [ProbeSupport.unansweredItem(
+                                id: "other-\(child.path)", category: .other, name: child.abbreviatedPath, url: child
+                            )]
+                        }
+                        var items: [StorageItem] = []
+                        Self.visit(child, depth: 1, sizes: sizes, claimed: claimedPaths, excluded: excludedPaths, apps: apps, into: &items)
                         return items
-                    }.value
+                    }
                 }
             }
             var all: [StorageItem] = []
@@ -228,7 +268,10 @@ struct LargeFolderProbe: StorageProbe {
         // Inside something already listed.
         if claimed.contains(where: { $0 == path || prefix.hasPrefix($0 + "/") }) { return }
 
-        guard let size = sizes[path], size >= threshold else { return }
+        // The walk keys its sizes by realpath(3), which keeps /private;
+        // `standardizedFileURL` drops it. Looking up `path` found nothing for
+        // any folder under /private/var, so that whole root reported nothing.
+        guard let size = sizes[path] ?? sizes[DiskSize.realPath(path)], size >= threshold else { return }
 
         let containsClaimed = claimed.contains { $0.hasPrefix(prefix) }
         if containsClaimed || url.lastPathComponent == "Library" || url.lastPathComponent == "Application Support" {

@@ -16,6 +16,9 @@ struct MenuView: View {
     @FocusState private var filterIsFocused: Bool
     @State private var pendingDeletion: StorageItem?
     @State private var confirmsBatch = false
+    @State private var isAuthenticating = false
+    /// What the last delete gave back, kept on screen for a few seconds.
+    @State private var freedFlash: Int64?
     @State private var showsHistory = false
     @State private var warnsAboutLowSpace = LowSpaceAlert.isEnabled
     @State private var lowSpaceThreshold = LowSpaceAlert.threshold
@@ -25,7 +28,24 @@ struct MenuView: View {
     @State private var notificationsRefused = false
     @State private var showsPlan = false
     @State private var copiedPlan = false
+    /// Whether the list is grouped by project rather than by category.
+    @AppStorage("listsByProject") private var listsByProject = false
+    /// The project an archive is being confirmed for; nil for any other batch.
+    @State private var archivingProject: String?
+    /// What was ticked before Archive replaced it with the project's items,
+    /// so cancelling the archive gives the person their own batch back.
+    @State private var selectionBeforeArchive: Set<String>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The list's viewport, for deciding once whether the safety chips have
+    /// room for their words. Zero until the first layout.
+    @State private var listWidth: CGFloat = 0
+
+    /// The 460pt panel needs the compact chip even on a wide screen; a window
+    /// needs it only when it is narrow enough to cut a long name. One decision
+    /// for the list, rather than a second layout pass in every row.
+    private var usesCompactBadges: Bool {
+        presentation == .menuBar || (listWidth > 0 && listWidth < 620)
+    }
 
     /// What the pending delete will actually do, whether it is one row or a
     /// whole selection.
@@ -57,6 +77,11 @@ struct MenuView: View {
     private static let fullDiskAccessPane = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
     )!
+
+    /// Asking LocalAuthentication opens a connection to its agent, which is
+    /// not something to do while a row is being built. The answer cannot
+    /// change without the Mac gaining or losing its owner authentication.
+    private static let authenticationAvailable = DeleteAuthentication.isAvailable
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,21 +125,50 @@ struct MenuView: View {
                 .padding(.top, 8)
             }
             if showsHistory {
-                HistoryPanel(log: model.history) { model.keepsHistory = false; showsHistory = false }
+                HistoryPanel(log: model.history, focus: model.growthFocus) {
+                    model.keepsHistory = false
+                    showsHistory = false
+                }
             } else {
                 content
             }
             Divider()
-            if pendingDeletion != nil || confirmsBatch {
-                confirmationBar
-                Divider()
-            }
             footer
         }
+        .overlay { confirmationOverlay }
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: isConfirming)
         .modifier(PanelSize(presentation: presentation))
+        .onChange(of: model.reclaimedBytes) { old, new in
+            if new > old { freedFlash = new - old }
+        }
+        .task(id: freedFlash) {
+            guard freedFlash != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            freedFlash = nil
+        }
+        .onChange(of: model.growthFocus) { _, focus in
+            if focus != nil { showsHistory = true }
+        }
+        // However History is left — the menu, Forget everything, turning the
+        // record off — the notification's question is answered. Left set, it
+        // would head the next ordinary visit, and a second notification for
+        // the same category would not change anything to open it again.
+        .onChange(of: showsHistory) { _, shown in
+            if !shown { model.growthFocus = nil }
+        }
         .task {
             if !model.hasScanned, !model.isScanning { await model.scan() }
             await updates.checkIfDue()
+        }
+        // The panel and the window each hold their own copy of these, read
+        // once. Re-reading on every showing keeps a switch flipped in one from
+        // reading the old way in the other.
+        .onAppear {
+            warnsAboutLowSpace = LowSpaceAlert.isEnabled
+            lowSpaceThreshold = LowSpaceAlert.threshold
+            showsWeeklySummary = WeeklyDigest.isEnabled
+            warnsAboutUnusualGrowth = GrowthAlert.isEnabled
+            autoCleansSafeItems = AutoClean.isEnabled
         }
     }
 
@@ -163,95 +217,95 @@ struct MenuView: View {
 
     // MARK: Confirmation
 
-    /// Inline rather than a sheet: the menu bar panel is not a regular window,
-    /// so sheets and confirmation dialogs never appear on it.
-    private var confirmationBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let item = pendingDeletion {
-                Text(L("Delete %@?", item.name))
-                    .font(.subheadline.weight(.semibold))
-                Text(confirmationMessage(for: item))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var isConfirming: Bool {
+        pendingDeletion != nil || confirmsBatch
+    }
+
+    private var hasReviewItems: Bool {
+        pendingItems.contains { $0.safety == .review && !$0.action.isManual }
+    }
+
+    private var confirmationTitle: String {
+        if let item = pendingDeletion { return L("Delete %@?", item.name) }
+        if let project = archivingProject { return L("Archive %@?", project) }
+        return L("Delete %lld items?", model.selectedItems.count)
+    }
+
+    /// Runs what the card is asking about, after the Mac's own check when the
+    /// person has asked for one. A cancelled check leaves the card open, so
+    /// nothing is lost by trying again or pressing Cancel.
+    private func confirmDeletion() {
+        guard !isAuthenticating else { return }
+        isAuthenticating = true
+        // Read before the check, not after: whatever happens to the view while
+        // the Mac's dialog is up, the delete is the one the card showed.
+        let item = pendingDeletion
+        Task {
+            defer { isAuthenticating = false }
+            guard await DeleteAuthentication.authorize(
+                isRequired: model.requiresAuthenticationToDelete
+                    && !ScanModel.passwordGuardsWholeBatch(pendingItems),
+                reason: L("Confirm the delete.")
+            ) else { return }
+            selectionBeforeArchive = nil
+            dismissConfirmation()
+            if let item {
+                await model.reclaim(item)
             } else {
-                Text(L("Delete %lld items?", model.selectedItems.count))
-                    .font(.subheadline.weight(.semibold))
-                Text(batchMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                await model.reclaimSelected()
             }
-            if !plannedOperations.isEmpty {
-                DisclosureGroup(isExpanded: $showsPlan) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(plannedOperations, id: \.self) { line in
-                                Text(line)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .padding(.top, 4)
-                    }
-                    .frame(maxHeight: 120)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(needsAdministrator
-                             ? L("Show the commands that run as administrator")
-                             : L("Show exactly what runs"))
-                            .font(.caption)
-                        if showsPlan {
-                            Spacer()
-                            // The list scrolls inside 120pt and paths are long,
-                            // so reading the whole plan often means taking it
-                            // somewhere else. Selecting 58 lines by hand inside
-                            // a scroll view is not that.
-                            Button(action: copyPlan) {
-                                Label(copiedPlan ? L("Copied") : L("Copy"),
-                                      systemImage: copiedPlan ? "checkmark" : "doc.on.doc")
-                                    .font(.caption)
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(copiedPlan ? Color.green : Color.accentColor)
-                            .accessibilityLabel(L("Copy the plan"))
-                        }
-                    }
-                }
-                .font(.caption)
-            }
-            HStack {
-                Spacer()
-                Button(L("Cancel")) {
-                    pendingDeletion = nil
-                    confirmsBatch = false
-                    showsPlan = false
-                    copiedPlan = false
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(role: .destructive) {
-                    if let item = pendingDeletion {
-                        Task { await model.reclaim(item) }
-                    } else {
-                        Task { await model.reclaimSelected() }
-                    }
-                    pendingDeletion = nil
-                    confirmsBatch = false
-                    showsPlan = false
-                    copiedPlan = false
-                } label: {
-                    Text(pendingDeletion != nil ? L("Delete") : L("Delete %lld items", model.selectedItems.count))
-                }
-                .keyboardShortcut(.defaultAction)
-                .tint(.red)
-            }
-            .controlSize(.small)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.red.opacity(0.06))
+    }
+
+    private func dismissConfirmation() {
+        if let selection = selectionBeforeArchive {
+            model.selectedIDs = selection
+            selectionBeforeArchive = nil
+        }
+        pendingDeletion = nil
+        confirmsBatch = false
+        archivingProject = nil
+        showsPlan = false
+        copiedPlan = false
+    }
+
+    /// The list behind the card is dimmed and inert while the question is
+    /// open; clicking it is the same as Cancel.
+    @ViewBuilder
+    private var confirmationOverlay: some View {
+        if isConfirming {
+            ZStack(alignment: .bottom) {
+                Rectangle()
+                    .fill(.black.opacity(0.4))
+                    .ignoresSafeArea()
+                    .onTapGesture { if !isAuthenticating { dismissConfirmation() } }
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                DeleteConfirmation(
+                    title: confirmationTitle,
+                    items: pendingItems,
+                    message: pendingDeletion.flatMap { $0.safety == .review ? nil : confirmationMessage(for: $0) },
+                    confirmTitle: pendingDeletion != nil ? L("Delete")
+                        : archivingProject != nil ? L("Archive")
+                        : L("Delete %lld items", model.selectedItems.count),
+                    needsAdministrator: needsAdministrator,
+                    offersDestination: hasReviewItems,
+                    deletesImmediately: Binding(
+                        get: { model.deletesReviewItemsImmediately },
+                        set: { model.deletesReviewItemsImmediately = $0 }
+                    ),
+                    showsPlan: $showsPlan,
+                    plan: plannedOperations,
+                    copiedPlan: copiedPlan,
+                    isAuthenticating: isAuthenticating,
+                    onCopyPlan: copyPlan,
+                    onCancel: dismissConfirmation,
+                    onConfirm: confirmDeletion
+                )
+                .padding(12)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
     }
 
     // MARK: Header
@@ -265,14 +319,10 @@ struct MenuView: View {
             headerTitleRow
             // Once there is a list, the overview under the filter carries
             // these figures; repeating them here was the noise that made the
-            // header read as a spreadsheet row.
-            if model.isScanning || model.visibleItems.isEmpty {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .help(L("Free space on the startup disk."))
-            }
+            // header read as a spreadsheet row. Kept in its own view: it
+            // reads the scan's live phase, and reading that here rebuilt the
+            // whole list every time a probe finished.
+            HeaderStatus(model: model)
         }
         .padding(.horizontal, presentation == .window ? 18 : 14)
         .padding(.vertical, presentation == .window ? 14 : 10)
@@ -282,34 +332,27 @@ struct MenuView: View {
     }
 
     private var headerTitleRow: some View {
-        HStack(alignment: .firstTextBaseline) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .center, spacing: 10) {
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 30, height: 30)
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
                 Text(L("System Data"))
                     .font(titleFont)
                 if !model.visibleItems.isEmpty {
                     Text(model.measuredBytes.byteString)
-                        .font(titleFont)
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(model.measuredBytes)))
                 }
             }
             Spacer()
-            if model.isScanning {
-                // Determinate while the probes run: the first scan on a full
-                // disk is slow enough that a spinner alone cannot be told
-                // apart from a hang.
-                if model.probesTotal > 0, model.probesFinished < model.probesTotal {
-                    ProgressView(value: Double(model.probesFinished), total: Double(model.probesTotal))
-                        .progressViewStyle(.circular)
-                        .controlSize(.small)
-                        .accessibilityLabel(L("Scanning"))
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(L("Scanning"))
-                }
-            } else {
-                if !model.visibleItems.isEmpty {
+            HStack(spacing: 2) {
+                if !model.isScanning, !model.visibleItems.isEmpty {
                     // Icon-only: spelling out "Size"/"Idle longest" here cost
                     // enough width to push the title onto two lines.
                     Menu {
@@ -329,17 +372,15 @@ struct MenuView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
-                    .controlSize(.small)
                     .fixedSize()
+                    .frame(width: 28, height: 28)
                     .help(L("Order rows by size, or by how long they have sat untouched"))
 
                     Button {
-                        withAnimation {
-                            if model.areAllListedCategoriesCollapsed {
-                                model.expandAllCategories()
-                            } else {
-                                model.collapseAllCategories()
-                            }
+                        if model.areAllListedCategoriesCollapsed {
+                            model.expandAllCategories()
+                        } else {
+                            model.collapseAllCategories()
                         }
                     } label: {
                         Label(
@@ -350,22 +391,20 @@ struct MenuView: View {
                         )
                         .labelStyle(.iconOnly)
                     }
-                    // Borderless, like the sort control beside it: two icons in
-                    // a row should not look like two different kinds of thing.
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
+                    // Round, like every icon in the header: a row of icons
+                    // should not look like different kinds of thing.
+                    .buttonStyle(RoundIconButtonStyle())
                     .accessibilityLabel(
                         model.areAllListedCategoriesCollapsed ? L("Expand all") : L("Collapse all")
                     )
                     .help(model.areAllListedCategoriesCollapsed ? L("Expand all") : L("Collapse all"))
-
                 }
-                Button {
-                    Task { await model.scan() }
-                } label: {
-                    Label(L("Rescan"), systemImage: "arrow.clockwise")
-                }
-                .controlSize(.small)
+                // Determinate while the probes run: the first scan on a full
+                // disk is slow enough that a spinner alone cannot be told
+                // apart from a hang. The ring around the button is that count,
+                // read in the button's own body so a probe finishing does not
+                // rebuild the list behind it.
+                HeaderScanButton(model: model)
                 settingsMenu
             }
         }
@@ -402,23 +441,16 @@ struct MenuView: View {
                     .accessibilityLabel(L("Clear"))
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.quaternary.opacity(0.4), in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(Color.accentColor.opacity(filterIsFocused ? 0.6 : 0), lineWidth: 1.5)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: filterIsFocused)
             .padding(.horizontal, presentation == .window ? 18 : 14)
             .padding(.bottom, 8)
         }
-    }
-
-    private var subtitle: String {
-        if model.isScanning, !model.phase.isEmpty {
-            return model.phase
-        }
-        if model.visibleItems.isEmpty {
-            return L("%@ free on disk", model.freeBytes.byteString)
-        }
-        return L("%@ safe to free now · %@ free on disk · %@ purgeable",
-                 model.safeBytes.byteString, model.freeBytes.byteString, model.purgeableBytes.byteString)
     }
 
     // MARK: Full Disk Access
@@ -475,7 +507,18 @@ struct MenuView: View {
                 overview
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                list
+                if let plan = model.activeSpacePlan {
+                    spacePlanCard(plan)
+                        .padding(.horizontal, 16)
+                }
+                ModeSwitch(byProject: $listsByProject)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                if listsByProject {
+                    projectList
+                } else {
+                    list
+                }
             }
         }
     }
@@ -496,9 +539,41 @@ struct MenuView: View {
             showsGrowthArrow: (model.weeklyChange ?? 0) >= WeeklyDigest.floor,
             allSafeSelected: model.everyListedSafeItemIsSelected,
             canSelectSafe: !model.isScanning && model.safeBytes > 0,
-            onSelectSafe: { model.selectAllSafe() }
+            onSelectSafe: { model.selectAllSafe() },
+            onPlan: { model.planSpace(freeing: $0) },
+            canPlan: !model.isScanning,
+            justFreed: freedFlash,
+            trend: model.keepsHistory ? model.history.scans.suffix(30).map(\.totalBytes) : []
         )
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: model.safeBytes)
+    }
+
+    /// What "Free up…" chose, in words: how much, how many, and how much of it
+    /// needs a look. The batch itself is the selection in the list below.
+    private func spacePlanCard(_ plan: SpacePlan) -> some View {
+        let reaches = plan.reachesTarget
+        let detail: String = if plan.items.isEmpty {
+            L("Nothing here can be freed by this app.")
+        } else if !reaches {
+            L("That is %@ short of %@.", plan.shortfall.byteString, plan.target.byteString)
+                + " " + L("Only the safe items are selected; the rest is yours to choose.")
+        } else if plan.reviewCount == 0 {
+            L("All of it is safe: it rebuilds on its own.")
+        } else {
+            L("%lld of them need a look first, longest untouched first.", plan.reviewCount)
+        }
+        return NoticeCard(
+            symbol: "target", tint: reaches ? .green : .orange,
+            title: reaches
+                ? L("Plan to free %@", plan.target.byteString)
+                : L("Everything this app can free is %@", plan.available.byteString),
+            message: plan.items.isEmpty
+                ? detail
+                : L("%lld items · %@", plan.items.count, plan.totalBytes.byteString) + "\n" + detail
+        ) {
+            Button(L("Clear")) { model.clearSelection() }
+                .controlSize(.small)
+        }
     }
 
     private var pulseText: String {
@@ -517,8 +592,7 @@ struct MenuView: View {
     /// while the person scrolls. On macOS 26.5 that sent the window into
     /// constraint pass after constraint pass until AppKit threw
     /// NSGenericException and the app quit (the report and stack are in #18).
-    /// A stack has no table to fall into that loop, and `LazyVStack` still
-    /// builds rows only as they scroll into view.
+    /// A stack has no table to fall into that loop.
     private var list: some View {
         // Read once per redraw rather than once per header: both walk the
         // history or every item.
@@ -526,28 +600,141 @@ struct MenuView: View {
         let groups = model.categories
         let scale = groups.map(\.total).max() ?? 0
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // Lazy again, now that a row is cheap to build: it hosts no
+            // AppKit controls, so a card coming into view no longer costs a
+            // screenful of buttons. The history panel has been a lazy stack
+            // all along and is smooth, while eagerly building every card made
+            // the longer list the heavier of the two.
+            LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(groups, id: \.category) { group in
-                    categoryHeader(group.category, total: group.total, items: group.items)
-                        .padding(.top, 6)
-                    atlasRow(group.category, items: group.items, scale: scale, growth: growth[group.category])
-                        .padding(.top, 3)
-                        .padding(.bottom, 6)
-                    // The separators a List drew on its own.
-                    Divider()
-                    if !model.collapsedCategories.contains(group.category) {
-                        ForEach(group.items) { item in
-                            itemRow(item)
-                                .padding(.vertical, 4)
-                            Divider()
+                    let isOpen = !model.collapsedCategories.contains(group.category)
+                    // One card per group: the header, its bar and, when it is
+                    // open, its rows, so a group reads as one thing.
+                    CategoryCard { hover in
+                        VStack(alignment: .leading, spacing: 0) {
+                            categoryHeader(
+                                group.category, total: group.total,
+                                items: group.items, hover: hover
+                            )
+                            atlasRow(group.category, items: group.items, scale: scale, growth: growth[group.category])
+                                .padding(.top, 5)
+                                .padding(.bottom, isOpen ? 8 : 0)
+                            if isOpen {
+                                // No transition: the rows are inside a scroll
+                                // view with every other card, and animating
+                                // one card's height made SwiftUI animate the
+                                // whole list's layout. Opening a two-row
+                                // group was more expensive than scrolling
+                                // the window.
+                                ForEach(group.items) { item in
+                                    Divider().opacity(0.6)
+                                    itemRow(item)
+                                        .padding(.vertical, 4)
+                                }
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 10)
                     }
                 }
             }
-            // The insets the inset List style used to add.
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { listWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in listWidth = width }
+            }
+        }
+        .modifier(ClearHoverOnScroll())
+    }
+
+    /// Every project the scan found build output for, largest first. Each row
+    /// is what one project costs across the disk; archiving one selects its
+    /// items and goes through the same confirmation as any batch, commands
+    /// shown.
+    @ViewBuilder
+    private var projectList: some View {
+        let projects = model.projectFootprints
+        if projects.isEmpty {
+            VStack(spacing: 8) {
+                Spacer()
+                Image(systemName: "folder")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text(model.isScanning ? L("Measuring…") : L("No project build output found"))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    projectSummary(projects)
+                        .padding(.top, 6)
+                        .padding(.bottom, 2)
+                    ForEach(projects) { project in
+                        ProjectRow(
+                            project: project,
+                            isBusy: project.items.contains { model.busyItemIDs.contains($0.id) }
+                        ) { archive(project) }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .listCard()
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    /// "31 projects · 18.2 GB · 9 idle 60+ days: 6.1 GB"
+    private func projectSummary(_ projects: [ProjectFootprint]) -> some View {
+        let total = projects.reduce(0) { $0 + $1.totalBytes }
+        let idle = projects.filter { !$0.exists || ($0.idleDays ?? 0) >= ScanModel.idleProjectDays }
+        let idleBytes = idle.reduce(0) { $0 + $1.totalBytes }
+        var parts = [projects.count == 1
+            ? L("1 project · %@", total.byteString)
+            : L("%lld projects · %@", projects.count, total.byteString)]
+        if !idle.isEmpty {
+            parts.append(L("%lld idle %lld+ days: %@", idle.count, ScanModel.idleProjectDays, idleBytes.byteString))
+        }
+        return HStack(alignment: .firstTextBaseline) {
+            Text(parts.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 8)
+            Button {
+                copyShareCard(projects)
+            } label: {
+                Label(L("Copy card"), systemImage: "square.and.arrow.up")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .help(L("Copy an image of these totals to paste into a post. It names no project."))
+        }
+    }
+
+    /// Puts the share card on the pasteboard, where every place people post
+    /// takes an image from, and says so.
+    private func copyShareCard(_ projects: [ProjectFootprint]) {
+        guard let image = ProjectShareCard.image(for: projects) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([image])
+        model.errorMessage = nil
+        model.notice = L("Card copied. Paste it into a post.")
+    }
+
+    private func archive(_ project: ProjectFootprint) {
+        pendingDeletion = nil
+        selectionBeforeArchive = model.selectedIDs
+        model.selectedIDs = Set(project.archivableItems.map(\.id))
+        archivingProject = project.name
+        confirmsBatch = true
     }
 
     /// The category's bar, and an amber mark when it has grown well past its
@@ -574,6 +761,8 @@ struct MenuView: View {
     private func itemRow(_ item: StorageItem) -> some View {
         ItemRow(
             item: item,
+            canExpand: model.canExpand(item),
+            compactBadge: usesCompactBadges,
             change: model.change(since: item),
             trend: model.series(for: item),
             isBusy: model.busyItemIDs.contains(item.id),
@@ -587,29 +776,40 @@ struct MenuView: View {
                 )
             },
             onDelete: { pendingDeletion = item },
-            onHide: { model.hide(item) }
+            onHide: { model.hide(item) },
+            onShrink: model.canShrink(item) ? { Task { await model.shrink(item) } } : nil
         )
     }
 
-    private func categoryHeader(_ category: StorageCategory, total: Int64, items: [StorageItem]) -> some View {
+    private func categoryHeader(
+        _ category: StorageCategory, total: Int64, items: [StorageItem], hover: CardHover?
+    ) -> some View {
         HStack {
             Button {
-                withAnimation {
-                    // Folding keeps the selection. A fold and a filter do the
-                    // same thing to a row, and the footer counts what either
-                    // one has taken off screen rather than either of them
-                    // quietly editing the batch.
-                    if model.collapsedCategories.contains(category) {
-                        model.collapsedCategories.remove(category)
-                    } else {
-                        model.collapsedCategories.insert(category)
-                    }
+                // Folding keeps the selection. A fold and a filter do the
+                // same thing to a row, and the footer counts what either one
+                // has taken off screen rather than either of them quietly
+                // editing the batch.
+                //
+                // Deliberately not in `withAnimation`: the rows are siblings
+                // of every other card in the scroll view, so animating this
+                // one card's height made the whole list re-lay out frame by
+                // frame. The chevron still turns; the rows appear at once.
+                if model.collapsedCategories.contains(category) {
+                    model.collapsedCategories.remove(category)
+                } else {
+                    model.collapsedCategories.insert(category)
                 }
             } label: {
-                Image(systemName: model.collapsedCategories.contains(category)
-                      ? "chevron.right"
-                      : "chevron.down")
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(model.collapsedCategories.contains(category) ? 0 : 90))
                     .frame(width: 10)
+                    // The turn is the only part of opening a group that is
+                    // animated: animating the rows moved the whole list.
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15),
+                               value: model.collapsedCategories.contains(category))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(
@@ -623,7 +823,7 @@ struct MenuView: View {
                 set: { model.setSelection(category, selected: $0) }
             )) {
                 HStack(spacing: 7) {
-                    CategoryIcon(category: category)
+                    CategoryIcon(category: category, hover: hover)
                     Text(category.title)
                         .fontWeight(.semibold)
                 }
@@ -648,8 +848,10 @@ struct MenuView: View {
             // is still the truth about what was measured.
             let isUnmeasurable = items.allSatisfy { $0.sizeBytes == nil }
             Text(isUnmeasurable ? "—" : total.byteString)
+                .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(isUnmeasurable ? .secondary : .primary)
+                .contentTransition(.numericText(value: Double(total)))
         }
     }
 
@@ -683,6 +885,7 @@ struct MenuView: View {
             if model.keepsHistory {
                 Button(showsHistory ? L("Back to the list") : L("History")) {
                     showsHistory.toggle()
+                    if !showsHistory { model.growthFocus = nil }
                 }
                 .help(L("What grew, and what came back"))
             }
@@ -701,6 +904,21 @@ struct MenuView: View {
                 set: { model.movesSafeToTrash = $0 }
             ))
             .help(L("Safe items are deleted outright because they regenerate. Turn this on to send them to the Trash instead, so a delete can be undone — until you empty it, it frees no space."))
+            Toggle(L("Look for projects on external drives"), isOn: Binding(
+                get: { model.scansExternalDrives },
+                set: { wanted in
+                    model.scansExternalDrives = wanted
+                    Task { await model.scan() }
+                }
+            ))
+            .help(L("Searches the Developer, Projects, Projeler, Code and dev folders of drives that are plugged in. Time Machine disks and network shares are never searched."))
+            if Self.authenticationAvailable {
+                Toggle(L("Ask for Touch ID before deleting"), isOn: Binding(
+                    get: { model.requiresAuthenticationToDelete },
+                    set: { model.requiresAuthenticationToDelete = $0 }
+                ))
+                .help(L("Asks for Touch ID, your Apple Watch or your Mac password before a delete you confirm here. The automatic weekly clean and Shortcuts run unattended and never ask."))
+            }
             Toggle(L("Warn when free space runs low"), isOn: Binding(
                 get: { warnsAboutLowSpace },
                 set: { wanted in
@@ -777,13 +995,17 @@ struct MenuView: View {
             Toggle(L("Show in menu bar"), isOn: Binding(
                 get: { model.showsMenuBarIcon },
                 set: { wanted in
-                    // Taking the icon away while it is the only way into the
-                    // app would leave it with nowhere to appear, so the window
-                    // opens before the icon goes — and when the switch is
-                    // thrown from the menu bar panel, the icon waits for that
-                    // panel to close.
                     guard wanted else {
-                        MainWindow.shared.openWindowLeavingTheMenuBar()
+                        // From the panel, the window opens first: the icon is
+                        // the panel's anchor, and the switch waits for the
+                        // panel to close. From the window there is nothing to
+                        // wait for.
+                        if presentation == .menuBar {
+                            MainWindow.shared.openWindowLeavingTheMenuBar()
+                            return
+                        }
+                        model.showsMenuBarIcon = false
+                        MainWindow.shared.menuBarPreferenceChanged()
                         return
                     }
                     model.showsMenuBarIcon = true
@@ -805,12 +1027,13 @@ struct MenuView: View {
             Label(L("Settings"), systemImage: "gearshape")
                 .labelStyle(.iconOnly)
         }
-        // Bordered, like Rescan beside it. As a borderless ellipsis it was the
-        // quietest thing in the header, and everything the app can be told to
-        // do is behind it.
+        // On a disc, the one filled icon in the header: everything the app
+        // can be told to do is behind it.
+        .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .controlSize(.small)
         .fixedSize()
+        .frame(width: 28, height: 28)
+        .background(Circle().fill(.quaternary.opacity(0.45)))
         .help(L("History and settings"))
     }
 
@@ -828,6 +1051,16 @@ struct MenuView: View {
                     model.notice = nil
                     model.offersSnapshotCleanup = false
                 }
+                if model.noticeOffersEmptyingTheTrash, let trash = model.trashItem {
+                    // Same confirmation as any other row: it forgets files for
+                    // good, so the commands are shown and it is asked once.
+                    Button(L("Empty the Trash…")) {
+                        model.notice = nil
+                        pendingDeletion = trash
+                    }
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if model.offersSnapshotCleanup, let snapshots = model.snapshotItem {
                     // Through the same confirmation as any other row, command
                     // shown: the notice explains, the person still decides.
@@ -840,42 +1073,21 @@ struct MenuView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            HStack {
-                if model.selectedItems.isEmpty {
+            if !model.selectedItems.isEmpty, !isConfirming {
+                selectionTray
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 10) {
+                // Said only once there is something to say: "0 bytes" on
+                // every launch was a line of noise under the list.
+                if model.reclaimedBytes > 0 {
                     Label(L("Reclaimed this session: %@", model.reclaimedBytes.byteString),
-                          systemImage: model.reclaimedBytes > 0 ? "checkmark.circle.fill" : "circle.dashed")
+                          systemImage: "sparkles")
                         .font(.caption)
-                        .foregroundStyle(model.reclaimedBytes > 0 ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(.green)
                         .monospacedDigit()
                         .contentTransition(.numericText(value: Double(model.reclaimedBytes)))
-                } else {
-                    Button(role: .destructive) {
-                        confirmsBatch = true
-                    } label: {
-                        Text(L("Delete %lld selected · %@", model.selectedItems.count, model.selectedBytes.byteString))
-                            .monospacedDigit()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .controlSize(.small)
-                    .disabled(!model.busyItemIDs.isEmpty)
-                    if model.selectedOffScreenCount > 0 {
-                        // The batch reaches further than the window does. Say
-                        // so, rather than deleting rows nobody can see.
-                        Text(L("%lld not on screen", model.selectedOffScreenCount))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    // "Deselect", not "Clear": in a cleaner the word "Clear"
-                    // reads as the app's own verb — free space now — so people
-                    // pressed it expecting a delete and reported that nothing
-                    // happened. This only ever unticks the selection.
-                    Button(L("Deselect")) {
-                        model.clearSelection()
-                    }
-                    .controlSize(.small)
-                    .help(L("Untick the selected items. It deletes nothing."))
+                        .symbolEffect(.bounce, value: model.reclaimedBytes)
                 }
                 if model.hiddenCount > 0 {
                     Button(L("%lld hidden", model.hiddenCount)) {
@@ -886,6 +1098,7 @@ struct MenuView: View {
                     .help(L("Show all"))
                 }
                 Spacer()
+                authorBadge
                 // The window has an app menu, and a Quit button under a list
                 // of delete buttons is one more thing to press by accident.
                 if presentation == .menuBar {
@@ -896,16 +1109,66 @@ struct MenuView: View {
                     .keyboardShortcut("q")
                 }
             }
-            HStack {
-                authorBadge
-                Spacer()
-            }
         }
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: model.selectedItems.isEmpty)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         // The list above is greedy; the footer must keep its full height so
         // a long error never overlaps the status line.
         .layoutPriority(1)
+    }
+
+    /// What is ticked, how much it comes to, and the two things to do with
+    /// it. It used to be one more capsule in a footer row already holding
+    /// the off-screen count, Deselect and Quit.
+    private var selectionTray: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.selectedBytes.byteString)
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(model.selectedBytes)))
+                // In the Projects view the rows are projects, and an
+                // archive's items are in them, not off screen.
+                if !listsByProject, model.selectedOffScreenCount > 0 {
+                    // The batch reaches further than the window does. Say
+                    // so, rather than deleting rows nobody can see.
+                    Text(L("%lld not on screen", model.selectedOffScreenCount))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            Spacer(minLength: 8)
+            // "Deselect", not "Clear": in a cleaner the word "Clear" reads as
+            // the app's own verb — free space now — so people pressed it
+            // expecting a delete and reported that nothing happened. This
+            // only ever unticks the selection.
+            Button(L("Deselect")) {
+                model.clearSelection()
+            }
+            .buttonStyle(PanelButtonStyle(kind: .secondary, compact: true))
+            .help(L("Untick the selected items. It deletes nothing."))
+            Button(role: .destructive) {
+                confirmsBatch = true
+            } label: {
+                Label(L("Delete %lld items", model.selectedItems.count), systemImage: "trash.fill")
+                    .monospacedDigit()
+            }
+            .buttonStyle(PanelButtonStyle(kind: .destructive, compact: true))
+            .disabled(!model.busyItemIDs.isEmpty)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.red.opacity(0.08))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(.red.opacity(0.25))
+                }
+        }
     }
 
     /// A notice after an action: what happened, and a way to dismiss it.
@@ -1002,6 +1265,48 @@ struct MenuView: View {
             lines.append(L("1 item needs root."))
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+/// The line under the title while a scan runs, or while there is no list.
+/// Its own view so the live phase does not invalidate the list.
+private struct HeaderStatus: View {
+    let model: ScanModel
+
+    var body: some View {
+        if model.isScanning || model.visibleItems.isEmpty {
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .help(L("Free space on the startup disk."))
+        }
+    }
+
+    private var subtitle: String {
+        if model.isScanning, !model.phase.isEmpty {
+            return model.phase
+        }
+        if model.visibleItems.isEmpty {
+            return L("%@ free on disk", model.freeBytes.byteString)
+        }
+        return L("%@ safe to free now · %@ free on disk · %@ purgeable",
+                 model.safeBytes.byteString, model.freeBytes.byteString, model.purgeableBytes.byteString)
+    }
+}
+
+/// Rescan, with its progress read here rather than in the list's body.
+private struct HeaderScanButton: View {
+    let model: ScanModel
+
+    var body: some View {
+        ScanButton(
+            isScanning: model.isScanning,
+            progress: model.probesTotal > 0 && model.probesFinished < model.probesTotal
+                ? Double(model.probesFinished) / Double(model.probesTotal) : nil
+        ) {
+            Task { await model.scan() }
+        }
     }
 }
 
