@@ -5,6 +5,282 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.13.4 — 2026-11-29
+
+- **Spotify downloads are no longer marked safe.** The Spotify row was
+  offered as a cache that is safe to empty, but the same folder is
+  where Spotify keeps downloaded songs and podcasts by default. It now
+  asks first and says the downloads go with it (#32).
+
+## v1.13.3 — 2026-11-24
+
+- **Hard-linked files are counted once.** Every link to a file reports
+  the file's full size, and the scan added them all up, so folders made
+  of hard links looked several times their real size. Spotlight's store
+  under `~/Library/Metadata` showed 11 GB for 2.5 GB on disk. Sizes now
+  match `du` (#31).
+
+## v1.13.2 — 2026-11-24
+
+- **Safer automatic cleaning.** A few folders were marked safe that are
+  not: `~/.deno` (where Deno itself is installed), all of `~/.ivy2`
+  (which also holds `sbt publishLocal` artifacts and credentials) and
+  unknown `~/.cache` folders (some tools keep models or chats there).
+  They now ask first, and only the Ivy download cache is treated as one.
+  With the Command Line Tools selected, the only Xcode is no longer
+  offered as inactive. The Homebrew row empties the download cache
+  instead of also removing older installed versions it never counted.
+- **Nothing counted twice, nothing missed.** With Colima or OrbStack, the
+  virtual machine's disk was listed on its own next to the Docker images
+  inside it. Folders under `/private/var` were scanned but never shown,
+  and a Docker Compose project hid everything else in its folder.
+- **Deletes report what happened.** Stopping at a second password prompt
+  no longer says nothing was deleted when part was. An item that was
+  already gone no longer triggers the "local snapshots hold the rest"
+  notice. Unattended cleans leave a folder whole when part of it needs an
+  administrator, rather than deleting half of it.
+- **The widget speaks your language.** It used to be English everywhere.
+- **Smaller fixes.** Cancelling an archive gives back your own selection.
+  Hidden model stores no longer leave their models selected. "Free up…"
+  waits for the scan to finish and its empty result can be dismissed.
+  Reopening the window starts fresh instead of showing an old
+  confirmation. History rows no longer repeat, chart sizes follow your
+  locale, turning history off stays off, and the weekly summary names
+  what grew this week.
+
+## v1.13.1 — 2026-11-12
+
+- **The menu bar switch works from the window.** Turning off "Show in
+  menu bar" from the window's settings now removes the icon straight away,
+  and turning it back on brings it back, instead of waiting for a
+  relaunch. Thanks to @MaiwulanjiangMaiming (#30).
+
+## v1.13.0 — 2026-11-12
+
+- **Know what comes back before you delete it.** Every item in the delete
+  confirmation now says whether it rebuilds on this Mac, downloads again,
+  is not needed again, or does not come back on its own, and the card
+  totals how much would need an internet connection to return. Useful
+  before a flight: a simulator runtime or a model you cannot download
+  offline is worth keeping. Where an item could go either way, it is put
+  in the less hopeful group.
+
+## v1.12.0 — 2026-11-12
+
+- **A smoother list.** Scrolling a large scan, opening a category and
+  pointing at cards no longer rebuild the whole list. Rows draw their own
+  checkbox and icons instead of hosting a native control each, a card's
+  hover lights only that card, the scan's progress no longer redraws the
+  list as each place finishes, and results arrive at most four times a
+  second. Opening a category is instant; the chevron still turns. Thanks to
+  @MaiwulanjiangMaiming for the report and the change (#28, #29).
+- **Names stay whole in the menu bar panel.** The safety chip shows its
+  symbol there and keeps its word in a wide window.
+- **VoiceOver** reaches a row's Show largest entries, Reveal in Finder and
+  Don't show this item again directly, without opening the context menu.
+
+## v1.11.3 — 2026-11-06
+
+- **A folder that stops answering no longer stops the scan.** A folder on
+  a network share that went away, in a cloud-synced folder waiting on its
+  provider, or on a stuck FUSE mount can block a read forever, and the
+  scan stayed at its last place with it (#27). The scan now gives up on a
+  folder once it has read nothing for 30 seconds, finishes, and lists that
+  folder as could not be measured rather than hiding it. A large folder
+  that keeps reading is never cut short, and the scan is as fast as before.
+
+## v1.11.2 — 2026-11-06
+
+- **A scan no longer stops at its last place.** When a command the app
+  runs to measure something left a background process behind, such as a
+  daemon a developer tool starts on first use, the app waited for that
+  process to end, which could be never, and the scan stayed at "22 of 23"
+  (#27). It now waits two seconds at most after the command finishes.
+
+## v1.11.1 — 2026-11-02
+
+- **Nothing is left behind by an interrupted Shrink.** If the app quit,
+  crashed or the Mac lost power while a folder was being shrunk, a hidden
+  copy could stay beside it. The folder itself was always whole; the copy
+  is now deleted the next time the app opens.
+
+## v1.11.0 — 2026-11-02
+
+- **Shrink instead of delete.** Rows whose folders are only ever read get
+  a Shrink button beside Delete: SDK components, Xcode archives and device
+  support, old JetBrains versions, version-manager toolchains, a project's
+  dependencies a week after its last install, and an idle project's build
+  output. It stores the same files compressed, the way macOS stores its
+  own, and deletes nothing. A real `node_modules` went from 454 MB to
+  224 MB with every byte the same. The folder is copied beside itself,
+  checked and swapped in one step, so a failure leaves it as it was. It
+  says why and leaves the folder alone when its files share blocks with
+  others (pnpm's hard links, clones), when it is compressed already, when
+  there is no room for the copy, or when the folder changes meanwhile.
+- **A new delete confirmation.** It names every item it will delete, with
+  its size and badge, offers the Trash or an immediate delete as two
+  described choices, keeps the command list in its own scrolling box
+  instead of pushing the window's header off screen, and has one red
+  button. A selection shows a tray with its size, **Deselect** and
+  **Delete**, and the footer is down to one line.
+- **One prompt, not two.** With Touch ID required before a delete, a batch
+  that also needed an administrator password asked twice in a row. The
+  password prompt comes first and stops the whole batch when dismissed, so
+  Touch ID is skipped then.
+
+## v1.10.0 — 2026-10-23
+
+- **More of System Data has a name.** JetBrains IDEs: the current
+  version's caches, and every version a newer one replaced, with its
+  caches, settings and plugins, as one row to review. Unity's package
+  cache and Asset Store downloads, and the editors Unity Hub installed.
+  The Logic Pro, GarageBand and Apple Loops sound libraries. WhatsApp's
+  chats and media.
+- **Some things are no longer offered for deletion.** The sound
+  libraries used to appear as system app data with a Delete button; they
+  are now listed with how to remove them from Logic Pro. WhatsApp's
+  folder was an app group row whose delete signed you out and took every
+  chat not backed up; it is now listed with that warning instead. Unity
+  editors are left to Unity Hub, which keeps its own list of installs.
+- **Sizes that counted the same space twice.** The shared DerivedData
+  row measured the whole folder, so every project's DerivedData was
+  counted again inside it. A generic hidden folder holding a virtual
+  machine or a pnpm store listed elsewhere counted those bytes twice
+  too. Both inflated the total, **Free up…** and the weekly clean.
+- **Emptying the Trash works with "Move safe items to the Trash" on.**
+  The Trash row was moved to the Trash, which leaves it where it is:
+  nothing was freed, and the notice asked again for it to be emptied.
+- **History survives a file it cannot read.** It used to read as empty
+  and was overwritten by the next scan. It is now kept beside the new
+  one. A delete that finished while a scan was being written could also
+  lose one of the two records.
+- **Nothing is credited for what was already gone.** An item whose
+  folder disappeared after the scan, on a drive since unplugged, counted
+  as freed and went into the history as deleted.
+- **A program that will not stop no longer stalls the app.** A tool
+  that ignored the scan's timeout is now killed, and simulator shutdown
+  and erase have a time limit, so a wedged CoreSimulator cannot hold up
+  every later delete. Temporary-file pruning stays out of disk images
+  mounted inside the temporary folder.
+- **An inactive Xcode is told apart correctly** when Xcode.app is a link
+  to the selected version, as Xcodes.app sets it up.
+- **A faster scan.** Folders are measured concurrently and the catch-all
+  walks each top-level folder on its own; the sizes are the same.
+
+## v1.9.0 — 2026-10-14
+
+- **A new look, top to bottom.** The disk is drawn as a ring, with the space
+  safe to free in its middle, and under it a line of System Data over the
+  recent scans, orange when it has grown and green when it has shrunk.
+  Pointing at a row of the legend brings its part of the ring forward.
+- **Cards and depth.** Each category is a card holding its header, its bar
+  and its rows, lifting slightly on hover. Category icons are lit tiles that
+  tilt towards the pointer. Safety badges carry a symbol as well as a word,
+  and drop the word before a long name is cut.
+- **A header that shows the scan.** Rescan draws the scan's progress as a ring
+  around its arrow, which turns while it runs. By category and By project are
+  a switch whose pill slides between them.
+- **History with charts.** System Data over time, and what was freed each day.
+  History is now a scroll view of cards: as a list it logged the AppKit
+  warning that came before the crash in #18.
+- Motion is skipped under Reduce Motion.
+
+## v1.8.0 — 2026-10-14
+
+- **Free up…** "I need 20 GB" instead of adding up rows. A menu under
+  **Select safe** takes an amount (5, 10, 20, 50 or 100 GB) and selects the
+  least worrying items that add up to it: everything marked Safe first,
+  largest first, then only as much of Review as is needed, longest
+  untouched first, and the Trash last. It selects and deletes nothing: the
+  batch goes through the usual confirmation, and the plan ends the moment
+  you change the selection. When the amount is out of reach it says how far
+  short everything falls and selects only the Safe items rather than the
+  whole list.
+- **A clearer delete confirmation.** It leads with what is being deleted
+  and how much, shows how many items are safe, how many need a look and
+  whether a password will be asked for, and puts the destination before the
+  click: **Move to the Trash**, which is recoverable and frees nothing yet,
+  or **Delete now**, which frees the space at once. The Trash stays the
+  default and the choice is remembered. The footer no longer repeats the
+  Delete button beside the card, and while Touch ID is waiting the button
+  says so instead of going grey.
+- **Empty the Trash from the notice.** After items move to the Trash, the
+  notice offers **Empty the Trash…**, through the same confirmation as any
+  other delete.
+
+## v1.7.1 — 2026-10-13
+
+- **Hidden models stay hidden.** Ollama and Hugging Face are listed model
+  by model since 1.7.0. If you had hidden the old single row to keep your
+  models, every one of them came back into the list. They now follow the
+  choice you made for the row they replaced.
+- **Archiving never stops a running project.** The Docker images of a
+  Compose project are no longer archived while any of its containers is
+  running: removing a running container would stop a database mid-work.
+  Such a project is listed as manual, with the command that stops it first
+  and keeps its volumes.
+- **The growth notification no longer lingers.** Leaving History by any
+  route now clears the category it was opened for, so it does not head the
+  next ordinary visit, and a second notification for the same category
+  opens it again.
+
+## v1.7.0 — 2026-10-04
+
+- **AI models and tools, as a group.** Ollama, Hugging Face, LM Studio and
+  PyTorch downloads, the AI coding tools' folders, Claude's local VM bundles
+  and Chrome's on-device model used to be spread over Developer tool data
+  and App data. They now sit together. Ollama and Hugging Face are listed
+  model by model. An Ollama model is sized from its manifest, with layers
+  shared between models counted once, and is removed with `ollama rm`:
+  deleting its blobs by hand would damage the models that share them.
+- **Why a category grew.** Opening the unusual-growth notification now goes
+  to History, which starts with the items behind the growth: each one's
+  usual size against its size now, or marked new when no earlier scan knew
+  it.
+- **Touch ID before a delete.** An optional switch in the settings menu
+  asks for Touch ID, an Apple Watch or the Mac's password after you press
+  Delete. Cancelling leaves the confirmation open and deletes nothing. It
+  guards deletes confirmed in the window; the weekly automatic clean and
+  Shortcuts run without anyone present and never ask.
+- **`SysDataMenu --clean`.** The weekly clean from a terminal. On its own it
+  prints every Safe item with the command that would run and deletes
+  nothing; `--apply` deletes them. It covers what the automatic clean covers
+  and never anything under Review or Manual.
+- **Projects on external drives.** Off until switched on in the settings
+  menu. The Projects view then also looks in `Developer`, `Projects`,
+  `Projeler`, `Code` and `dev` at the top of plugged-in drives. Time Machine
+  disks, network shares and read-only volumes are never walked.
+- **A livelier window.** The overview card has a wash of green behind the
+  headline and a taller bar. Pointing at a part of the bar or its legend
+  entry brings it forward. A delete that frees space shows a short
+  "Freed" note over the headline. Category rows lift on hover. Motion is
+  skipped under Reduce Motion.
+- **What Full Disk Access is for.** The README now says what the grant is
+  used for, which file contents the app opens and what it never reads, in
+  answer to Apple's note that it will add controls around the grant.
+
+## v1.6.0 — 2026-09-28
+
+- **Projects.** A new view, one row per project, with everything that
+  project costs wherever the scan found it: its build folders, its folder in
+  DerivedData and, when Docker is running, the images only its Compose
+  containers use. A monorepo is one project, found by its git root.
+  DerivedData whose project no longer exists is marked as such, and a
+  project nobody touched in 60 days says so. Archive deletes what its next
+  build recreates; source files are never an item, and Docker volumes,
+  where databases live, are listed but never archived.
+- **This week.** Each project shows how much its build output grew since a
+  scan about a week old, and warns when it was built this week: archiving
+  it then frees the space only until the next build.
+- **Docker images counted once.** A project's images are sized by the part
+  no other image shares, so a base layer every Node image starts from is
+  not counted again for each one. An image two projects use belongs to
+  neither, and images and volumes nothing uses stay in the Docker prune
+  rows rather than being counted twice.
+- **Copy card.** A button on the Projects summary copies an image of the
+  totals, the idle share and what they are made of, ready to paste into a
+  post. It names no project.
+
 ## v1.5.3 — 2026-09-25
 
 - **Your language again on macOS 27.** On macOS 27 the app showed English
