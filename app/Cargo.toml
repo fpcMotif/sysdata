@@ -16,19 +16,19 @@ libc = "0.2"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSString", "NSURL", "NSValue", "NSError", "NSFileManager"] }
 objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
-rune ={ git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
+rune ={ git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "fbbf715b559fdd95acc034b2d71f90547922d6f3" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "a871093342c4babec12758595aca6344972addff" }
 
 [workspace]
