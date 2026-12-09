@@ -1,0 +1,21 @@
+{
+  "freeBytes": 48200000000,
+  "generatedAt": "2026-12-01T03:00:00Z",
+  "purgeableBytes": 6100000000,
+  "totalBytes": 68830000000,
+  "items": [
+    {"category": "simulators", "detail": "4 devices not booted in 90 days", "id": "sim-unused", "manual": false, "name": "Unused simulators", "safety": "review", "sizeBytes": 14200000000},
+    {"category": "runtimes", "detail": "iOS 17.5, watchOS 10.5", "id": "runtime-old", "manual": false, "name": "Older simulator runtimes", "safety": "review", "sizeBytes": 11800000000},
+    {"category": "xcode", "detail": "Build products and indexes", "id": "xcode-derived", "manual": false, "name": "DerivedData", "safety": "safe", "sizeBytes": 9400000000},
+    {"category": "xcode", "detail": "Symbols for devices you plugged in", "id": "xcode-device-support", "manual": false, "name": "iOS DeviceSupport", "safety": "safe", "sizeBytes": 6300000000},
+    {"category": "packages", "detail": "~/Library/Caches/Homebrew", "id": "pkg-brew", "manual": false, "name": "Homebrew downloads", "safety": "safe", "sizeBytes": 3100000000},
+    {"category": "packages", "detail": "~/.bun/install/cache", "id": "pkg-bun", "manual": false, "name": "Bun cache", "safety": "safe", "sizeBytes": 2200000000},
+    {"category": "ai", "detail": "~/.ollama/models", "id": "ai-ollama", "manual": false, "name": "Ollama models", "safety": "review", "sizeBytes": 8900000000},
+    {"category": "logs", "detail": "Crash reports and diagnostics", "id": "logs-diag", "manual": false, "name": "Diagnostic reports", "safety": "safe", "sizeBytes": 830000000},
+    {"category": "trash", "detail": "Emptied by Finder", "id": "trash", "manual": false, "name": "Trash", "safety": "review", "sizeBytes": 2400000000},
+    {"category": "snapshots", "detail": "Thinned by macOS when space runs low", "id": "tm-local", "manual": true, "name": "Local snapshots", "safety": "manual", "sizeBytes": 2400000000},
+    {"category": "projects", "detail": "~/code/web. Recreated by npm install.", "id": "project-web-node_modules", "manual": false, "name": "web/node_modules", "path": "/Users/you/code/web/node_modules", "project": "/Users/you/code/web", "idleDays": 70, "builtAt": "2026-09-20T10:00:00Z", "safety": "review", "sizeBytes": 4100000000},
+    {"category": "xcode", "detail": "~/code/web. Build products", "id": "xcode-deriveddata-web", "manual": false, "name": "DerivedData: web", "project": "/Users/you/code/web", "idleDays": 70, "safety": "safe", "sizeBytes": 2300000000},
+    {"category": "projects", "detail": "~/code/old. Recreated by the next build.", "id": "project-old-target", "manual": false, "name": "old/target", "path": "/Users/you/code/old/target", "project": "/Users/you/code/old", "idleDays": 400, "safety": "review", "sizeBytes": 900000000}
+  ]
+}
