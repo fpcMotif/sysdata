@@ -10,11 +10,6 @@ struct NeedsAdministrator: LocalizedError {
 /// Executes a `ReclaimAction`. Every filesystem mutation in the app goes
 /// through here.
 enum Reclaimer {
-    /// Deletes run one batch after another, so a CoreSimulator that never
-    /// answers would hold every later delete — the weekly clean included —
-    /// behind it. An erase of a large device takes well under this.
-    static let simulatorTimeout: Duration = .seconds(180)
-
     /// `preferTrash` moves user-owned paths to the Trash instead of deleting
     /// them, so a Review item can be recovered for 30 days.
     ///
@@ -60,7 +55,7 @@ enum Reclaimer {
             // clear failure. Ten minutes is far past any real clean.
             let command = ([executable] + arguments).joined(separator: " ")
             let result = try await Shell.run(executable, arguments, timeout: commandTimeout)
-            if result.timedOut {
+            if result.status == SIGTERM {
                 throw CommandError(command: command, result: CommandResult(
                     status: SIGTERM,
                     output: L("It was still running after %lld minutes, so it was stopped. Another program may be holding it; try again once that one has finished.",
@@ -81,7 +76,7 @@ enum Reclaimer {
             return false
 
         case .shutdownSimulators:
-            _ = try? await Shell.run("/usr/bin/xcrun", ["simctl", "shutdown", "all"], timeout: simulatorTimeout)
+            _ = try? await Shell.run("/usr/bin/xcrun", ["simctl", "shutdown", "all"])
             return false
 
         case .eraseSimulator(let udid):
@@ -90,11 +85,11 @@ enum Reclaimer {
             // refusal is retried once after shutting everything down, for when
             // something booted it again in between.
             let xcrun = "/usr/bin/xcrun"
-            _ = try? await Shell.run(xcrun, ["simctl", "shutdown", udid], timeout: simulatorTimeout)
-            var result = try await Shell.run(xcrun, ["simctl", "erase", udid], timeout: simulatorTimeout)
-            if !result.succeeded && !result.timedOut {
-                _ = try? await Shell.run(xcrun, ["simctl", "shutdown", "all"], timeout: simulatorTimeout)
-                result = try await Shell.run(xcrun, ["simctl", "erase", udid], timeout: simulatorTimeout)
+            _ = try? await Shell.run(xcrun, ["simctl", "shutdown", udid])
+            var result = try await Shell.run(xcrun, ["simctl", "erase", udid])
+            if !result.succeeded {
+                _ = try? await Shell.run(xcrun, ["simctl", "shutdown", "all"])
+                result = try await Shell.run(xcrun, ["simctl", "erase", udid])
             }
             guard result.succeeded else {
                 throw CommandError(command: "\(xcrun) simctl erase \(udid)", result: result)
@@ -116,28 +111,6 @@ enum Reclaimer {
         }
     }
 
-    /// Whether deleting the tree needs more than the current user may do: a
-    /// directory below it that is not writable, so its entries cannot be
-    /// unlinked. Symlinks are not followed; removing one only needs its parent.
-    static func containsEntryNeedingRoot(_ root: URL) -> Bool {
-        guard root.isDirectory, !Self.isSymlink(root) else { return false }
-        let fileManager = FileManager.default
-        guard let walk = fileManager.enumerator(
-            at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: []
-        ) else { return true }
-        if !fileManager.isWritableFile(atPath: root.path) { return true }
-        for case let url as URL in walk {
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values?.isDirectory == true, values?.isSymbolicLink != true else { continue }
-            if !fileManager.isWritableFile(atPath: url.path) { return true }
-        }
-        return false
-    }
-
-    private static func isSymlink(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
-    }
-
     /// Removes each path directly when the current user owns it and falls
     /// back to a single privileged `rm` for the rest. Returns true when at
     /// least one path was trashed instead of deleted.
@@ -147,14 +120,7 @@ enum Reclaimer {
         let fileManager = FileManager.default
 
         for url in urls where url.exists {
-            // `removeItem` stops at the first entry it cannot delete and leaves
-            // the rest of the tree half gone. With an administrator to finish
-            // the job that is fine; without one (the weekly clean, the
-            // low-space button, Shortcuts) the folder would end up partly
-            // deleted, still listed at its old size, and reported as left
-            // alone. So those runs look first and leave such a folder whole.
-            guard fileManager.isDeletableFile(atPath: url.path),
-                  allowsAdministrator || !containsEntryNeedingRoot(url) else {
+            guard fileManager.isDeletableFile(atPath: url.path) else {
                 needsRoot.append(url)
                 continue
             }
@@ -196,22 +162,15 @@ enum Reclaimer {
     private static func prune(_ directory: URL, olderThanDays days: Int) {
         let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
         let fileManager = FileManager.default
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .volumeIdentifierKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey]
         guard let enumerator = fileManager.enumerator(
             at: directory, includingPropertiesForKeys: Array(keys), options: [], errorHandler: { _, _ in true }
         ) else { return }
-        // A disk image an installer mounted inside $TMPDIR is someone's data
-        // on another volume, not this folder's old files.
-        let volume = (try? directory.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
 
         var emptied: Set<URL> = []
         for case let url as URL in enumerator {
-            guard let values = try? url.resourceValues(forKeys: keys) else { continue }
-            if let volume, let other = values.volumeIdentifier, !other.isEqual(volume) {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard values.isRegularFile == true,
+            guard let values = try? url.resourceValues(forKeys: keys),
+                  values.isRegularFile == true,
                   let modified = values.contentModificationDate, modified < cutoff
             else { continue }
             if (try? fileManager.removeItem(at: url)) != nil {

@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 enum DiskSize {
     /// What one walk of a location reports: how much it takes up, and when
@@ -15,128 +14,6 @@ enum DiskSize {
         /// Newest modification date under the location, or nil when it holds
         /// no regular files.
         var lastModified: Date?
-        /// The walk stopped getting answers and was given up on, so `bytes`
-        /// is not the size of the location (see `watched`).
-        var stalled = false
-    }
-
-    /// Counts the entries a walk has read, so a walk that has stopped reading
-    /// can be told apart from one that is merely long.
-    final class WalkProgress: Sendable {
-        private let entries = OSAllocatedUnfairLock(initialState: 0)
-
-        func advance() { entries.withLock { $0 += 1 } }
-        var count: Int { entries.withLock { $0 } }
-    }
-
-    /// Files a walk has already counted that have more than one hard link.
-    ///
-    /// Every link to a file reports the file's full allocated size, so a walk
-    /// that summed them all counted the same blocks once per link: Spotlight's
-    /// store under ~/Library/Metadata showed 11 GB for 2.5 GB on disk (#31).
-    /// Like `du`, the first link a walk meets is counted and the rest are not.
-    /// Only multi-link files reach the `lstat`, so an ordinary tree pays nothing.
-    struct HardLinks {
-        private struct Inode: Hashable {
-            let device: dev_t
-            let inode: ino_t
-        }
-
-        private var seen: Set<Inode> = []
-
-        /// Whether this is the first time the walk meets the file at `url`.
-        mutating func isFirstSighting(of url: URL, linkCount: Int?) -> Bool {
-            guard let linkCount, linkCount > 1 else { return true }
-            var info = stat()
-            guard lstat(url.path, &info) == 0 else { return true }
-            return seen.insert(Inode(device: info.st_dev, inode: info.st_ino)).inserted
-        }
-    }
-
-    /// How many walks read the disk at once. The concurrency pool used to
-    /// set this by having one thread per core; dispatch has no such limit,
-    /// and forty walks at once made the scan slower, not faster.
-    private static let walkSlots = WalkSlots(count: ProcessInfo.processInfo.activeProcessorCount)
-
-    /// A counting gate for walks. A slot is given back when its walk ends or
-    /// is given up on, whichever comes first, so walks stuck in the kernel
-    /// never hold slots the rest of the scan needs.
-    private actor WalkSlots {
-        private var free: Int
-        private var waiting: [CheckedContinuation<Void, Never>] = []
-
-        init(count: Int) { free = max(count, 1) }
-
-        func acquire() async {
-            if free > 0 {
-                free -= 1
-                return
-            }
-            await withCheckedContinuation { waiting.append($0) }
-        }
-
-        func release() {
-            if waiting.isEmpty {
-                free += 1
-            } else {
-                waiting.removeFirst().resume()
-            }
-        }
-    }
-
-    /// How long a walk may go without reading a single entry before the scan
-    /// stops waiting for it. A large folder keeps reading; this only ever
-    /// catches one whose file system has stopped answering.
-    static let stallLimit: Duration = .seconds(30)
-
-    /// Runs a walk off the concurrency pool and returns its result, or nil if
-    /// it read nothing for `stallLimit`.
-    ///
-    /// A directory read on a file system that has stopped answering — a
-    /// network share that went away, a cloud-synced folder waiting on its
-    /// provider, a stuck FUSE mount — blocks in the kernel and never returns,
-    /// and nothing can cancel it. The scan used to wait with it and sit at
-    /// "22 of 23" for good (#27). The walk still blocks, on a dispatch thread
-    /// that is left to it; the scan goes on without that location.
-    static func watched<T: Sendable>(
-        stallLimit: Duration = DiskSize.stallLimit, checkEvery: Duration = .seconds(2),
-        _ walk: @escaping @Sendable (WalkProgress) -> T
-    ) async -> T? {
-        let progress = WalkProgress()
-        let slots = walkSlots
-        await slots.acquire()
-        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
-            let resumed = OSAllocatedUnfairLock(initialState: false)
-            let finish: @Sendable (T?) -> Void = { value in
-                let first = resumed.withLock { done in
-                    defer { done = true }
-                    return !done
-                }
-                guard first else { return }
-                continuation.resume(returning: value)
-                Task { await slots.release() }
-            }
-            // Not a detached task: a walk blocked in the kernel would hold one
-            // of the concurrency pool's few threads for good, and enough of
-            // them would stall every other probe. Dispatch adds threads.
-            // User-initiated, not utility: on a dispatch queue utility walks
-            // had their disk reads throttled, and the scan took 30% longer
-            // than the same walks run as utility tasks had.
-            DispatchQueue.global(qos: .userInitiated).async { finish(walk(progress)) }
-            Task.detached(priority: .utility) {
-                var lastCount = -1
-                var quietFor: Duration = .zero
-                while !resumed.withLock({ $0 }) {
-                    try? await Task.sleep(for: checkEvery)
-                    let count = progress.count
-                    if count == lastCount { quietFor += checkEvery } else { lastCount = count; quietFor = .zero }
-                    if quietFor >= stallLimit {
-                        finish(nil)
-                        return
-                    }
-                }
-            }
-        }
     }
 
     /// Allocated bytes under `url`, following the same rules Finder uses for
@@ -146,15 +23,16 @@ enum DiskSize {
     }
 
     static func measure(at url: URL, olderThan cutoff: Date? = nil) async -> Measurement {
-        await watched { progress in measureSync(at: url, olderThan: cutoff, progress: progress) }
-            ?? Measurement(bytes: 0, lastModified: nil, stalled: true)
+        await Task.detached(priority: .utility) {
+            measureSync(at: url, olderThan: cutoff)
+        }.value
     }
 
     static func allocatedSync(at url: URL, olderThan cutoff: Date? = nil) -> Int64 {
         measureSync(at: url, olderThan: cutoff).bytes
     }
 
-    static func measureSync(at url: URL, olderThan cutoff: Date? = nil, progress: WalkProgress? = nil) -> Measurement {
+    static func measureSync(at url: URL, olderThan cutoff: Date? = nil) -> Measurement {
         let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
@@ -162,12 +40,11 @@ enum DiskSize {
         }
 
         let keys: Set<URLResourceKey> = [
-            .totalFileAllocatedSizeKey, .isRegularFileKey, .contentModificationDateKey, .linkCountKey,
+            .totalFileAllocatedSizeKey, .isRegularFileKey, .contentModificationDateKey,
         ]
 
         if !isDirectory.boolValue {
-            var hardLinks = HardLinks()
-            return measure(of: url, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
+            return measure(of: url, keys: keys, cutoff: cutoff)
         }
 
         guard let enumerator = fileManager.enumerator(
@@ -178,10 +55,8 @@ enum DiskSize {
         ) else { return Measurement(bytes: 0, lastModified: nil) }
 
         var total = Measurement(bytes: 0, lastModified: nil)
-        var hardLinks = HardLinks()
         for case let child as URL in enumerator {
-            progress?.advance()
-            let child = measure(of: child, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
+            let child = measure(of: child, keys: keys, cutoff: cutoff)
             total.bytes += child.bytes
             if let modified = child.lastModified,
                modified > (total.lastModified ?? .distantPast) {
@@ -199,9 +74,7 @@ enum DiskSize {
     /// the locations it will refuse to report anyway — the ones another probe
     /// already explains, and the ones Finder counts as Photos or Mail rather
     /// than System Data — which is most of the files on a developer Mac.
-    static func directorySizes(
-        under root: URL, maxDepth: Int, skipping: Set<String> = [], progress: WalkProgress? = nil
-    ) -> [String: Int64] {
+    static func directorySizes(under root: URL, maxDepth: Int, skipping: Set<String> = []) -> [String: Int64] {
         // The enumerator hands back the paths realpath(3) would produce, and
         // those are what the arithmetic below and the skip test are compared
         // against. `resolvingSymlinksInPath` is not the same thing: it strips a
@@ -211,7 +84,7 @@ enum DiskSize {
         let rootPath = realPath(root.path)
         let skipped = Set(skipping.map(realPath))
         let keys: Set<URLResourceKey> = [
-            .totalFileAllocatedSizeKey, .isRegularFileKey, .volumeIdentifierKey, .linkCountKey,
+            .totalFileAllocatedSizeKey, .isRegularFileKey, .volumeIdentifierKey,
         ]
         let rootURL = URL(fileURLWithPath: rootPath)
         // The walk stays on the volume it started on. A directory on another
@@ -228,9 +101,7 @@ enum DiskSize {
         ) else { return [:] }
 
         var sizes: [String: Int64] = [:]
-        var hardLinks = HardLinks()
         for case let file as URL in enumerator {
-            progress?.advance()
             guard let values = try? file.resourceValues(forKeys: keys) else { continue }
             guard values.isRegularFile == true else {
                 if let rootVolume, let volume = values.volumeIdentifier, !volume.isEqual(rootVolume) {
@@ -242,9 +113,7 @@ enum DiskSize {
                 }
                 continue
             }
-            guard let size = values.totalFileAllocatedSize, size > 0,
-                  hardLinks.isFirstSighting(of: file, linkCount: values.linkCount)
-            else { continue }
+            guard let size = values.totalFileAllocatedSize, size > 0 else { continue }
 
             let relative = file.path.dropFirst(rootPath.count + 1)
             let components = relative.split(separator: "/", omittingEmptySubsequences: true).dropLast()
@@ -331,15 +200,10 @@ enum DiskSize {
     /// One file's contribution. A file excluded by `cutoff` contributes
     /// neither its bytes nor its date, so a pruning item's age describes what
     /// it would actually delete.
-    private static func measure(
-        of url: URL, keys: Set<URLResourceKey>, cutoff: Date?, hardLinks: inout HardLinks
-    ) -> Measurement {
+    private static func measure(of url: URL, keys: Set<URLResourceKey>, cutoff: Date?) -> Measurement {
         guard let values = try? url.resourceValues(forKeys: keys),
               values.isRegularFile == true else { return Measurement(bytes: 0, lastModified: nil) }
         if let cutoff, let modified = values.contentModificationDate, modified > cutoff {
-            return Measurement(bytes: 0, lastModified: nil)
-        }
-        guard hardLinks.isFirstSighting(of: url, linkCount: values.linkCount) else {
             return Measurement(bytes: 0, lastModified: nil)
         }
         return Measurement(
