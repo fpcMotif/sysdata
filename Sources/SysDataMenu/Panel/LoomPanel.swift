@@ -18,6 +18,7 @@ final class LoomPanel {
 
     static let library = LoomLibrary(name: "sysdata", summary: "The scan, the selection and the delete of System Data Unpacked.", functions: [
         LoomFunction("panel", kind: .source, access: .app, summary: "The scan state and the listed rows, republished on every change."),
+        LoomFunction("filterText", kind: .source, access: .app, summary: "The filter text, republished when either surface changes it."),
         LoomFunction("scan", kind: .action, access: .app, summary: "Starts a scan unless one is running."),
         LoomFunction("toggle", ["id"], kind: .action, access: .app, summary: "Ticks or unticks one item; shift extends from the last tick."),
         LoomFunction("toggleCategory", ["id"], kind: .action, access: .app, summary: "Ticks or unticks every selectable item of a category."),
@@ -43,6 +44,7 @@ final class LoomPanel {
     }()
     private let model: ScanModel
     private var publish: ((Value) -> Void)?
+    private var publishFilter: ((Value) -> Void)?
     private var appearance: NSKeyValueObservation?
 
     init(model: ScanModel) {
@@ -65,6 +67,13 @@ final class LoomPanel {
                 self?.republish()
             }
             return { [weak self] in MainActor.assumeIsolated { self?.publish = nil } }
+        }
+        libraries.implementSource("sysdata.filterText") { [weak self] _, _, emit in
+            MainActor.assumeIsolated {
+                self?.publishFilter = emit
+                self?.republishFilter()
+            }
+            return { [weak self] in MainActor.assumeIsolated { self?.publishFilter = nil } }
         }
         action(libraries, "scan") { panel, _ in
             Task { await panel.model.scan() }
@@ -141,6 +150,14 @@ final class LoomPanel {
             Task { @MainActor in self?.republish() }
         }
         publish?(snapshot)
+    }
+
+    private func republishFilter() {
+        guard publishFilter != nil else { return }
+        let text = withObservationTracking { model.filterText } onChange: { [weak self] in
+            Task { @MainActor in self?.republishFilter() }
+        }
+        publishFilter?(.string(text))
     }
 }
 

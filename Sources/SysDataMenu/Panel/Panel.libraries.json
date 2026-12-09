@@ -3,6 +3,7 @@
   "summary": "The scan, the selection and the delete of System Data Unpacked.",
   "functions": [
     {"name": "sysdata.panel", "parameters": [], "optional": 0, "kind": "source", "access": "app", "summary": "The scan state and the listed rows, republished on every change."},
+    {"name": "sysdata.filterText", "parameters": [], "optional": 0, "kind": "source", "access": "app", "summary": "The filter text, republished when either surface changes it."},
     {"name": "sysdata.scan", "parameters": [], "optional": 0, "kind": "action", "access": "app", "summary": "Starts a scan unless one is running."},
     {"name": "sysdata.toggle", "parameters": ["id"], "optional": 0, "kind": "action", "access": "app", "summary": "Ticks or unticks one item; shift extends from the last tick."},
     {"name": "sysdata.toggleCategory", "parameters": ["id"], "optional": 0, "kind": "action", "access": "app", "summary": "Ticks or unticks every selectable item of a category."},

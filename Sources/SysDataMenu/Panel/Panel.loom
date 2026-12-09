@@ -9,7 +9,7 @@ state panel = [
     "rows": [], "selectedCount": 0, "selectedSize": "", "deleteTitle": "", "confirmTitle": "", "confirmText": "",
     "busy": false, "notice": "", "failed": false, "reclaimed": ""
 ] from sysdata.panel()
-state query = ""
+state query = "" from sysdata.filterText()
 state confirming = false
 state deleting = false
 

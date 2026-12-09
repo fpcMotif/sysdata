@@ -6,7 +6,9 @@ import SwiftUI
 /// A number you glance at belongs in the menu bar. A list you sit with for
 /// ten minutes, scroll, filter and delete from does not, and people asked for
 /// the second thing: open it from Applications, and let the menu bar icon go.
-/// So the same panel is also a real window, and the icon became a preference.
+/// So the list is also a real window, and the icon became a preference. The
+/// window draws the full SwiftUI `MenuView`, while the menu bar panel is the
+/// smaller Loom document in `Panel/Panel.loom`.
 ///
 /// The window is AppKit rather than a SwiftUI `Window` scene because it has
 /// to be openable from the app delegate — that is where macOS reports a click

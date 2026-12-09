@@ -84,6 +84,17 @@ import Testing
         #expect(field("selectedCount") == .int(1))
     }
 
+    @Test func theFilterFieldFollowsAFilterSetInTheWindow() async {
+        let model = ScanModel(scansAutomatically: false, items: [Self.item("a", .xcode)])
+        let panel = LoomPanel(model: model)
+        model.filterText = "xc"
+        await Self.waitUntil { panel.view.runtime.value(of: "query") == .string("xc") }
+        #expect(panel.view.runtime.value(of: "query") == .string("xc"))
+        model.filterText = ""
+        await Self.waitUntil { panel.view.runtime.value(of: "query") == .string("") }
+        #expect(panel.view.runtime.value(of: "query") == .string(""))
+    }
+
     @Test func libraryActionsChangeTheSelectionAndTheFolds() throws {
         let model = ScanModel(scansAutomatically: false, items: [Self.item("a", .xcode), Self.item("b", .xcode)])
         let panel = LoomPanel(model: model)
