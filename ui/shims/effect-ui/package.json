@@ -1,0 +1,21 @@
+{
+  "name": "@effect/ui",
+  "version": "4.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./Command": "./Command.js",
+    "./Component": "./Component.js",
+    "./html": "./html.js",
+    "./MessageLog": "./MessageLog.js",
+    "./Mount": "./Mount.js",
+    "./Renderer": "./Renderer.js",
+    "./Router": "./Router.js",
+    "./Subscription": "./Subscription.js",
+    "./View": "./View.js"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  }
+}

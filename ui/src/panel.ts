@@ -1,5 +1,5 @@
 import "effect-swiftui/runtime"
-import * as UiSchema from "@effect/ui/UiSchema"
+import * as UiSchema from "effect/ui/UiSchema"
 import { component, defineNativeContainer, defineNativeView, start } from "effect-swiftui"
 import * as Schema from "effect/Schema"
 import {

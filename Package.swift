@@ -4,9 +4,9 @@ import PackageDescription
 let package = Package(
     name: "SysDataMenu",
     defaultLocalization: "en",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     dependencies: [
-        .package(url: "https://github.com/tanvesh01/effect-swiftui.git", revision: "1754f3c0efbf252e3077d73bd05431482bfc1a65"),
+        .package(url: "https://github.com/tanvesh01/effect-swiftui.git", revision: "46b051178aeb078e9150c15fcb0e8054c8d3d854"),
     ],
     targets: [
         .target(
