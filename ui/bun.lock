@@ -19,6 +19,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@nstudio/nativescript-effect-ui@0.1.6": "patches/@nstudio%2Fnativescript-effect-ui@0.1.6.patch",
+  },
   "overrides": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@82a1750",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@82a1750",

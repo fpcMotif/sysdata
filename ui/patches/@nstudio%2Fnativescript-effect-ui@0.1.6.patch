@@ -1,0 +1,13 @@
+diff --git a/dist/macos/MacosHost.js b/dist/macos/MacosHost.js
+index a5b6f530ddc5b95ffb4884c9a89d9c27bb49b87a..aac7bbb56c91a7ef2069c456c89863aae6bd5c10 100644
+--- a/dist/macos/MacosHost.js
++++ b/dist/macos/MacosHost.js
+@@ -1202,7 +1202,7 @@ export async function run(component, props, options) {
+     const NSApp = g('NSApplication').sharedApplication;
+     // NSApplicationActivationPolicyRegular = 0
+     NSApp.setActivationPolicy(0);
+-    const appDelegate = AppDelegateCtor.new();
++    const appDelegate = new AppDelegateCtor();
+     NSApp.delegate = appDelegate;
+     // Build native macOS menu bar (Cmd+Q to quit cleanly)
+     const mainMenu = g('NSMenu').new();

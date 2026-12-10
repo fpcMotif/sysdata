@@ -26,5 +26,8 @@
     "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@82a1750",
     "@types/bun": "1.3.14",
     "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "@nstudio/nativescript-effect-ui@0.1.6": "patches/@nstudio%2Fnativescript-effect-ui@0.1.6.patch"
   }
 }
