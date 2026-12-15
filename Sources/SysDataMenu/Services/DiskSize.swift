@@ -26,6 +26,7 @@ enum DiskSize {
         private let entries = OSAllocatedUnfairLock(initialState: 0)
 
         func advance() { entries.withLock { $0 += 1 } }
+        func advance(by count: Int) { entries.withLock { $0 += count } }
         var count: Int { entries.withLock { $0 } }
     }
 
@@ -50,6 +51,11 @@ enum DiskSize {
             var info = stat()
             guard lstat(url.path, &info) == 0 else { return true }
             return seen.insert(Inode(device: info.st_dev, inode: info.st_ino)).inserted
+        }
+
+        mutating func isFirstSighting(device: dev_t, inode: ino_t, linkCount: Int) -> Bool {
+            guard linkCount > 1 else { return true }
+            return seen.insert(Inode(device: device, inode: inode)).inserted
         }
     }
 
@@ -170,20 +176,35 @@ enum DiskSize {
             return measure(of: url, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
         }
 
-        guard let enumerator = fileManager.enumerator(
-            at: url,
-            includingPropertiesForKeys: Array(keys),
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return Measurement(bytes: 0, lastModified: nil) }
+        var rootStat = stat()
+        let rootDevice: Int32? = stat(url.path, &rootStat) == 0 ? rootStat.st_dev : nil
+        let hardLinks = OSAllocatedUnfairLock(initialState: HardLinks())
+        let tallies = BulkWalk.walk(
+            from: url.path, root: (), progress: progress,
+            makeTally: { Measurement(bytes: 0, lastModified: nil) },
+            visit: { _, entry, childPath, total in
+                if childPath != nil {
+                    if let rootDevice, entry.device != rootDevice { return nil }
+                    return ()
+                }
+                guard entry.isRegularFile else { return nil }
+                if let cutoff, entry.modified > cutoff { return nil }
+                guard entry.linkCount <= 1 || hardLinks.withLock({
+                    $0.isFirstSighting(device: entry.device, inode: entry.inode, linkCount: entry.linkCount)
+                }) else { return nil }
+                total.bytes += entry.allocated
+                if entry.modified > (total.lastModified ?? .distantPast) {
+                    total.lastModified = entry.modified
+                }
+                return nil
+            },
+            finishDirectory: { _, _, _ in }
+        )
 
         var total = Measurement(bytes: 0, lastModified: nil)
-        var hardLinks = HardLinks()
-        for case let child as URL in enumerator {
-            progress?.advance()
-            let child = measure(of: child, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
-            total.bytes += child.bytes
-            if let modified = child.lastModified,
+        for tally in tallies {
+            total.bytes += tally.bytes
+            if let modified = tally.lastModified,
                modified > (total.lastModified ?? .distantPast) {
                 total.lastModified = modified
             }
@@ -210,50 +231,54 @@ enum DiskSize {
         // relative path would be cut inside a directory name.
         let rootPath = realPath(root.path)
         let skipped = Set(skipping.map(realPath))
-        let keys: Set<URLResourceKey> = [
-            .totalFileAllocatedSizeKey, .isRegularFileKey, .volumeIdentifierKey, .linkCountKey,
-        ]
-        let rootURL = URL(fileURLWithPath: rootPath)
         // The walk stays on the volume it started on. A directory on another
         // volume — an external drive, a network share, a Time Machine backup —
         // is not System Data, and a backup volume alone holds enough
         // hard-linked files to turn one walk into a multi-day crawl. Nil means
         // the volume could not be read; measure rather than silently skip.
-        let rootVolume = (try? rootURL.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
-        guard let enumerator = FileManager.default.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: Array(keys),
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return [:] }
+        var rootStat = stat()
+        let rootDevice: Int32? = stat(rootPath, &rootStat) == 0 ? rootStat.st_dev : nil
+        let hardLinks = OSAllocatedUnfairLock(initialState: HardLinks())
+
+        struct Directory: Sendable {
+            var depth: Int
+            var keys: [String]
+        }
+        struct Tally: Sendable {
+            var sizes: [String: Int64] = [:]
+            var pending: Int64 = 0
+        }
+
+        let tallies = BulkWalk.walk(
+            from: rootPath, root: Directory(depth: 0, keys: [rootPath]), progress: progress,
+            makeTally: { Tally() },
+            visit: { parent, entry, childPath, tally in
+                if let childPath {
+                    if let rootDevice, entry.device != rootDevice { return nil }
+                    if !skipped.isEmpty, skipped.contains(childPath) { return nil }
+                    let depth = parent.depth + 1
+                    return Directory(
+                        depth: depth,
+                        keys: depth <= maxDepth ? parent.keys + [childPath] : parent.keys
+                    )
+                }
+                guard entry.isRegularFile, entry.allocated > 0 else { return nil }
+                guard entry.linkCount <= 1 || hardLinks.withLock({
+                    $0.isFirstSighting(device: entry.device, inode: entry.inode, linkCount: entry.linkCount)
+                }) else { return nil }
+                tally.pending += entry.allocated
+                return nil
+            },
+            finishDirectory: { directory, _, tally in
+                guard tally.pending > 0 else { return }
+                for key in directory.keys { tally.sizes[key, default: 0] += tally.pending }
+                tally.pending = 0
+            }
+        )
 
         var sizes: [String: Int64] = [:]
-        var hardLinks = HardLinks()
-        for case let file as URL in enumerator {
-            progress?.advance()
-            guard let values = try? file.resourceValues(forKeys: keys) else { continue }
-            guard values.isRegularFile == true else {
-                if let rootVolume, let volume = values.volumeIdentifier, !volume.isEqual(rootVolume) {
-                    enumerator.skipDescendants()
-                    continue
-                }
-                if !skipped.isEmpty, skipped.contains(file.path) {
-                    enumerator.skipDescendants()
-                }
-                continue
-            }
-            guard let size = values.totalFileAllocatedSize, size > 0,
-                  hardLinks.isFirstSighting(of: file, linkCount: values.linkCount)
-            else { continue }
-
-            let relative = file.path.dropFirst(rootPath.count + 1)
-            let components = relative.split(separator: "/", omittingEmptySubsequences: true).dropLast()
-            var directory = rootPath
-            sizes[directory, default: 0] += Int64(size)
-            for component in components.prefix(maxDepth) {
-                directory += "/" + component
-                sizes[directory, default: 0] += Int64(size)
-            }
+        for tally in tallies {
+            sizes.merge(tally.sizes, uniquingKeysWith: +)
         }
         return sizes
     }
@@ -346,6 +371,174 @@ enum DiskSize {
             bytes: Int64(values.totalFileAllocatedSize ?? 0),
             lastModified: values.contentModificationDate
         )
+    }
+}
+
+private enum BulkWalk {
+    struct Entry: Sendable {
+        var isDirectory: Bool
+        var isRegularFile: Bool
+        var device: Int32
+        var inode: UInt64
+        var linkCount: Int
+        var allocated: Int64
+        var modified: Date
+    }
+
+    static let threadCount: Int = {
+        var cores: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        if sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) == 0, cores > 0 {
+            return Int(cores)
+        }
+        return max(ProcessInfo.processInfo.activeProcessorCount, 4)
+    }()
+
+    private static let bufferSize = 256 * 1024
+    private static let idleWorkerTimeout: TimeInterval = 5
+
+    private final class Queue<Job>: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var pending: [(path: String, job: Job)]
+        private var active = 0
+
+        init(_ first: (path: String, job: Job)) { pending = [first] }
+
+        func take() -> (path: String, job: Job)? {
+            condition.lock()
+            defer { condition.unlock() }
+            while pending.isEmpty, active > 0 {
+                if !condition.wait(until: Date(timeIntervalSinceNow: idleWorkerTimeout)), pending.isEmpty {
+                    return nil
+                }
+            }
+            guard let next = pending.popLast() else { return nil }
+            active += 1
+            return next
+        }
+
+        func finish(adding children: [(path: String, job: Job)]) {
+            condition.lock()
+            pending.append(contentsOf: children)
+            active -= 1
+            condition.broadcast()
+            condition.unlock()
+        }
+    }
+
+    private final class Results<Tally>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tallies: [Tally] = []
+
+        func add(_ tally: Tally) {
+            lock.lock()
+            tallies.append(tally)
+            lock.unlock()
+        }
+
+        var all: [Tally] {
+            lock.lock()
+            defer { lock.unlock() }
+            return tallies
+        }
+    }
+
+    static func walk<Job: Sendable, Tally: Sendable>(
+        from rootPath: String,
+        root: Job,
+        progress: DiskSize.WalkProgress?,
+        makeTally: @Sendable () -> Tally,
+        visit: @Sendable (Job, Entry, String?, inout Tally) -> Job?,
+        finishDirectory: @Sendable (Job, String, inout Tally) -> Void
+    ) -> [Tally] {
+        let queue = Queue((path: rootPath, job: root))
+        let results = Results<Tally>()
+        DispatchQueue.concurrentPerform(iterations: threadCount) { _ in
+            var tally = makeTally()
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: 16)
+            defer { buffer.deallocate() }
+            var children: [(path: String, job: Job)] = []
+            while let (path, job) = queue.take() {
+                children.removeAll(keepingCapacity: true)
+                list(path, following: path == rootPath, buffer: buffer, progress: progress) { entry, name in
+                    let childPath = entry.isDirectory ? join(path, String(cString: name)) : nil
+                    if let child = visit(job, entry, childPath, &tally), let childPath {
+                        children.append((childPath, child))
+                    }
+                }
+                finishDirectory(job, path, &tally)
+                queue.finish(adding: children)
+            }
+            results.add(tally)
+        }
+        return results.all
+    }
+
+    private static func join(_ directory: String, _ name: String) -> String {
+        directory == "/" ? "/" + name : directory + "/" + name
+    }
+
+    private static func list(
+        _ path: String, following: Bool, buffer: UnsafeMutableRawPointer, progress: DiskSize.WalkProgress?,
+        _ body: (Entry, UnsafePointer<CChar>) -> Void
+    ) {
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | (following ? 0 : O_NOFOLLOW))
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(truncatingIfNeeded: ATTR_CMN_RETURNED_ATTRS)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_NAME)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_DEVID)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_OBJTYPE)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_MODTIME)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_FILEID)
+            | attrgroup_t(truncatingIfNeeded: ATTR_CMN_ERROR)
+        request.fileattr = attrgroup_t(truncatingIfNeeded: ATTR_FILE_LINKCOUNT)
+            | attrgroup_t(truncatingIfNeeded: ATTR_FILE_ALLOCSIZE)
+        let linkCountBit = attrgroup_t(truncatingIfNeeded: ATTR_FILE_LINKCOUNT)
+        let allocatedSizeBit = attrgroup_t(truncatingIfNeeded: ATTR_FILE_ALLOCSIZE)
+
+        while true {
+            let count = getattrlistbulk(fd, &request, buffer, bufferSize, UInt64(FSOPT_PACK_INVAL_ATTRS))
+            if count < 0, errno == EINTR { continue }
+            guard count > 0 else { return }
+            progress?.advance(by: Int(count))
+            var offset = 0
+            for _ in 0..<count {
+                guard offset + 4 <= bufferSize else { break }
+                let length = Int(buffer.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+                guard length >= 4, offset + length <= bufferSize else { break }
+                let record = buffer + offset
+                offset += length
+                guard length >= 68, record.loadUnaligned(fromByteOffset: 24, as: UInt32.self) == 0 else { continue }
+                let nameOffset = Int(record.loadUnaligned(fromByteOffset: 28, as: Int32.self)) + 28
+                let nameLength = Int(record.loadUnaligned(fromByteOffset: 32, as: UInt32.self))
+                guard nameLength > 0, nameOffset >= 0, nameOffset + nameLength <= length,
+                      record.load(fromByteOffset: nameOffset + nameLength - 1, as: UInt8.self) == 0
+                else { continue }
+                let type = record.loadUnaligned(fromByteOffset: 40, as: UInt32.self)
+                let returnedFileAttributes = record.loadUnaligned(fromByteOffset: 16, as: UInt32.self)
+                let hasFileAttributes = length >= 80
+                let hasLinkCount = hasFileAttributes && returnedFileAttributes & linkCountBit != 0
+                let hasSize = hasFileAttributes && returnedFileAttributes & allocatedSizeBit != 0
+                let seconds = record.loadUnaligned(fromByteOffset: 44, as: Int.self)
+                let nanoseconds = record.loadUnaligned(fromByteOffset: 52, as: Int.self)
+                body(
+                    Entry(
+                        isDirectory: type == VDIR.rawValue,
+                        isRegularFile: type == VREG.rawValue,
+                        device: record.loadUnaligned(fromByteOffset: 36, as: Int32.self),
+                        inode: record.loadUnaligned(fromByteOffset: 60, as: UInt64.self),
+                        linkCount: hasLinkCount ? Int(record.loadUnaligned(fromByteOffset: 68, as: UInt32.self)) : 1,
+                        allocated: hasSize ? max(record.loadUnaligned(fromByteOffset: 72, as: Int64.self), 0) : 0,
+                        modified: Date(timeIntervalSince1970: Double(seconds) + Double(nanoseconds) / 1_000_000_000)
+                    ),
+                    (record + nameOffset).assumingMemoryBound(to: CChar.self)
+                )
+            }
+        }
     }
 }
 
